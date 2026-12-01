@@ -8,7 +8,7 @@ const path = require('node:path');
 const fromBuild = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, `${name}.cjs`));
 const { seedWorld, record, resolve } = fromBuild('world');
 const { advanceActivities, currentUsage, canContinue, BudgetExceeded } = fromBuild('activities');
-const { aiDecision } = fromBuild('models');
+const { aiDecision } = require('../tooling/verification/direct-model-entries.cjs')(fromBuild);
 const { learnHabit, habitViews, habitsForDecision, habitStrength } = fromBuild('habits');
 const { POST } = fromBuild('route');
 const store = fromBuild('store');

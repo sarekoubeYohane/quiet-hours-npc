@@ -2,13 +2,15 @@ import { env } from 'cloudflare:workers';
 import { accountUsage, BudgetExceeded, budgetReached, currentUsage } from './activities';
 import { beginCost } from './costs';
 import { readModelKey } from './model-keys';
-import { playerAccount } from './player-account-budget';
+import { playerAccount, type playerBilling, type PlayerAccountView } from './player-account-budget';
 import { recallBudgetDatabase, reserveRecallDispatch } from './recall-services';
-import { traceWorld, type OperationContext } from './host-runtime';
+import type { WorldChecks } from './host-runtime';
 import { streamingTransport } from './model-transport';
-import { formatRepairEnabled, type ModelMessage, type ModelObservation } from './model-adapter';
+import { formatRepairEnabled, type ModelMessage, type ModelObservation, type ModelObserver } from './model-adapter';
 import type { ModelProvider } from './model-providers';
-import type { AIUsage, Character } from './world';
+import type { AIUsage, Character, World } from './world';
+import type { TokenUsage } from './activities';
+import type { WorldTaskServices } from './adjudication';
 import type { DispatchKind } from './costs';
 
 /**
@@ -78,6 +80,20 @@ export type DeferredModelTask<T> = ModelTaskIdentity & { build: (dispatch: { key
 const setupTaskLabels: Record<string, string> = { 'opening-resources': '開局備料', 'opening-road-repair': '補路建議', 'opening-arrangement': 'AI 開局整理', 'card-assessment': '人物卡判讀', 'character-generation': '人物欄位補寫', 'opening-relationships': '開局關係整理' };
 export const setupTaskLabel = (name: string) => setupTaskLabels[name] ?? `製作工作（${name}）`;
 
+type Billing = ReturnType<typeof playerBilling>;
+/** 一次派送的接線：決策實錄與操作證據的 observer、帳號帳本的派送預留、計次與結算。 */
+type ModelDispatch = {
+  observer: ModelObserver | undefined; sent: Billing['markSent']; beforeDispatch: ReturnType<Billing['beforeDispatch']>; onSettled: Billing['finish'];
+  reportUsage: (...after: ((tokens: TokenUsage) => void)[]) => (tokens: TokenUsage) => Promise<void>;
+};
+/** 派送接線：預算預留與結算、決策追溯與操作證據的 observer、工作期限。由主持執行層（`host-runtime.ts` 的 `runOperation`）組好，只交給這個 module；handler 拿不到。 */
+export type DispatchWiring = WorldChecks & {
+  operationId: string; accountPlayer: PlayerAccountView; services?: WorldTaskServices;
+  verifyLease: () => Promise<void>; workWait: <T>(promise: Promise<T>) => Promise<T>; modelSignal: () => AbortSignal;
+  /** 請求實際送出時留一筆伺服器紀錄。 */
+  traceDispatch: () => void;
+  dispatchModel: (task: DispatchKind, world: World, actor: Character | undefined, provider: ModelProvider, model: string, key: string, options: { evidence: boolean; withinWorkDeadline: boolean; /** 沒有對象人物時，決策實錄仍保存送出內容與回覆。 */ traceContent?: boolean }) => ModelDispatch;
+};
 /**
  * 模型任務 module（#411）。一項模型任務是一段可能包含多次派送的對話：
  * 每次派送前確認預算與租約、取得派送預留，送出時計次並開始計費，回覆的用量結算到帳號帳本與世界內用量，
@@ -86,8 +102,8 @@ export const setupTaskLabel = (name: string) => setupTaskLabels[name] ?? `製作
  * 承接全部製作工作、世界裁定、接管後感受與 NPC 自主決策；帳本分類沒指定時沿用裁定類。往下只認模型傳輸 interface。
  * `roundUsage`：推進回合沿用回合開始時取得的世界內用量；沒給時在這裡取得當前用量。
  */
-export function modelTasks(ctx: OperationContext, roundUsage?: () => AIUsage) {
-  const { accountId, id, operationId, world, accountPlayer, trace, services, verifyLease, workWait, modelSignal, dispatchModel } = ctx;
+export function modelTasks(wiring: DispatchWiring, roundUsage?: () => AIUsage) {
+  const { accountId, id, operationId, world, accountPlayer, services, verifyLease, workWait, modelSignal, dispatchModel, traceDispatch } = wiring;
   const transport = services?.modelTransport ?? streamingTransport;
   // 製作工作在這裡取得當前用量；推進回合由呼叫端給。
   const current = roundUsage ? undefined : world.aiUsage = currentUsage(world);
@@ -121,7 +137,7 @@ export function modelTasks(ctx: OperationContext, roundUsage?: () => AIUsage) {
           // 請求實際送出時才計次：世界內用量加一，並開始這次派送的費用紀錄。
           onSent: () => {
             dispatch.sent();
-            traceWorld(trace, 'model-dispatch');
+            traceDispatch();
             usage.calls++; usage.totalCalls++; usage.unknownCalls++; usage.totalUnknownCalls++;
             reportCost = beginCost(usage, config.provider, config.model, price, kind);
           },

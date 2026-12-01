@@ -1,8 +1,7 @@
 import { meaningfulText } from './text-equivalence';
-import { requestModel, type ModelService } from './model-adapter';
 import type { ModelTaskContent } from './model-task';
 import { DecisionFieldError } from './decision-field-error';
-import { askDirectly, judgeReply, repairable } from './model-task-replies';
+import { judgeReply, repairable } from './model-task-replies';
 import { characterDraftFieldNames, missingCharacterText, type CharacterDraft } from './character-drafts';
 import { cardAttributeNames, type CardAttribute, type CardFormation, type CardValues } from './character-cards';
 export type BonusCandidate={target:CardAttribute|'capacity';source:string;quote:string;substantive:boolean};
@@ -67,8 +66,6 @@ export function cardAssessmentTask(draft:CharacterDraft,key=''):ModelTaskContent
  return {bonuses};
  })});
 }
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
-export const assessCharacterCard=(draft:CharacterDraft,service:ModelService,options:Parameters<typeof requestModel>[3])=>askDirectly(cardAssessmentTask(draft),service,options);
 function die():number {const sample=Math.random();if(!Number.isFinite(sample)||sample<0||sample>=1)throw Error('人物骰源無效。');return Math.floor(sample*6)+1;}
 export function formCardValues(assessment:CardAssessment):CardFormation {
  const bonus=new Set(assessment.bonuses.map(value=>value.target));

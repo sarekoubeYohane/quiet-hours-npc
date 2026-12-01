@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const build = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, `${name}.cjs`));
 const { seedWorld, record } = build('world');
-const { aiDecision } = build('models');
+const { aiDecision } = require('../tooling/verification/direct-model-entries.cjs')(build);
 const { GET, POST } = build('route');
 const store = build('store');
 const request = body => new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v2' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, mode: 'openai', ...body }, 'test-owner')) });

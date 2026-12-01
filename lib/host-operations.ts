@@ -1,7 +1,7 @@
 import { isModelProvider, providerForMode } from './model-providers';
 import { openingResourcesTask, mapResourceActors, applyOpeningResources, unbound } from './opening-resources';
 import { arrangementBlock, resourcesBlock, setupFailure, type SetupWork } from './setup-work-checks';
-import { modelTasks, ReplyRefused } from './model-task';
+import { ReplyRefused } from './model-task';
 import {openingRoadRepairTask,openingRepairSource} from './opening-road-repair';
 import { readArrangement, storeArrangementResult,storedArrangementResult,type ArrangementRequest } from './opening-arrangement-store';
 import { openingArrangementTask } from './opening-arrangement-model';
@@ -95,7 +95,7 @@ const advanceOperation = (): OperationHandler => ({
     let adjudicationFailure: AdjudicationFailure | undefined;
     let adjudicationAttempt: { actorId:string; input:unknown; raw:string; secrets:string[]; stage:'parse'|'effects' } | undefined;
     // 沿用回合開始時取得的世界內用量：整點換窗只影響下一回合。
-    const runModelTask = modelTasks(ctx, () => world.aiUsage!);
+    const runModelTask = ctx.modelTasks(() => world.aiUsage!);
     // NPC 自主決策的第一次派送與接管後感受共用的派送預留 key：回合內的第幾次派送。
     const roundReservation = () => `${id}:${operationId}:chat:${world.aiUsage?.totalCalls || 0}`;
       const before = structuredClone(world);
@@ -261,7 +261,7 @@ const setupOperation = (flags: Pick<OperationHandler, 'accountWorkspace' | 'larg
     if(blocked)return respond({error:blocked.error,...(blocked.status===409?{operationSettled:true}:{})},blocked.status);
     },
     async run(ctx): Promise<OperationOutcome> {
-      const { b, accountId, operationId, world, workWait } = ctx, runModelTask = modelTasks(ctx);
+      const { b, accountId, operationId, world, workWait } = ctx, runModelTask = ctx.modelTasks();
       const { arrangingOpening, assessingCard, preparingResources, initializingCity, arrangement, assessingDraft, openingDescription, characterGeneration, city, openingPreview } = state;
       let failure: Error | undefined, work: SetupWork = preparingResources ? 'opening-resources' : arrangingOpening ? 'opening-arrangement' : assessingCard ? 'card-assessment' : characterGeneration ? 'character-generation' : initializingCity ? 'initialize-city' : 'opening-relationships';
       let generatedCharacter: NonNullable<typeof state.characterGeneration>['fields'] | undefined;

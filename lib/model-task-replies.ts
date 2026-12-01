@@ -2,7 +2,6 @@ import { ZodError, type ZodIssue } from 'zod';
 import { CharacterTemplateValidationError } from './character-templates';
 import { DecisionFieldError } from './decision-field-error';
 import { redactDiagnosticText } from './diagnostic-redaction';
-import { requestModel, type ModelService } from './model-adapter';
 import type { ModelTaskContent, ReplyVerdict } from './model-task';
 
 /**
@@ -65,11 +64,3 @@ const setupRepairInstruction = (reason: string) => JSON.stringify({ validationFa
  * 由這裡計算，各工作不另外寫數字；修正說明是製作工作共用的一份。要不要重問由模型任務 module 決定（建置開啟格式修正、判定沒有標成 `final`、還沒重問過）。
  */
 export const repairable = <T>(content: ModelTaskContent<T> & { maxOutputTokens: number }): ModelTaskContent<T> => ({ ...content, repair: { echoLimit: content.maxOutputTokens * 4, instruct: setupRepairInstruction } });
-
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口共用；只剩量測腳本使用（#411 第 5 段收尾）。 */
-export async function askDirectly<T>(task: ModelTaskContent<T>, service: ModelService, options: Parameters<typeof requestModel>[3]): Promise<T> {
-  const verdict = await task.judge(await requestModel(service, task.messages, task.contract, { ...options, maxOutputTokens: task.maxOutputTokens }));
-  if (verdict.valid) return verdict.value;
-  // 舊入口只問一次；製作工作的判定不會要求續答。
-  throw 'reason' in verdict ? verdict.error ?? Error(verdict.reason) : Error('舊入口不支援續答。');
-}

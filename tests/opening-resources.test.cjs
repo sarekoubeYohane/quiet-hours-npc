@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const load=name=>require(path.join(process.env.QUIET_HOURS_TEST_BUILD,`${name}.cjs`));
 const {configuredWorld}=require('./fixtures/world-configuration.cjs');
-const {prepareOpeningResources}=load('opening-resources');
+const {prepareOpeningResources}=require('../tooling/verification/direct-model-entries.cjs')(load);
 const {commitActivityPhase}=load('world-effects');
 const {activateBodyNeeds}=load('needs');
 const {routineOffer}=load('routine-rules');

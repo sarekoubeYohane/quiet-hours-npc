@@ -3,7 +3,6 @@ import { env } from 'cloudflare:workers';
 import { database } from './store';
 
 import { modelProviders, type ModelProvider } from './model-providers';
-export type { ModelProvider } from './model-providers';
 export type ModelKeyStatus = Record<ModelProvider, { configured: boolean; expiresAt: number | null }>;
 export class ModelKeyError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }

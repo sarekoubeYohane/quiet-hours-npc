@@ -1,8 +1,7 @@
 import { CharacterTemplateValidationError, initialMemoryCapacityError, characterDescriptionMaxLength, characterTemplateFieldNames, characterTemplateFields, readCharacterTemplateFields } from './character-templates';
-import { requestModel, type ModelService } from './model-adapter';
 import type { ModelTaskContent } from './model-task';
 import { DecisionFieldError } from './decision-field-error';
-import { askDirectly, judgeReply, repairable } from './model-task-replies';
+import { judgeReply, repairable } from './model-task-replies';
 
 export function readCharacterGeneration(value: unknown) {
   if (!value || typeof value !== 'object' || !('description' in value) || !('fields' in value)) return;
@@ -46,5 +45,3 @@ export function characterGenerationTask(input: Generation, key = ''): ModelTaskC
   }) });
 }
 
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
-export const generateCharacterFields = (input: Generation, service: ModelService, options: Parameters<typeof requestModel>[3]) => askDirectly(characterGenerationTask(input), service, options);

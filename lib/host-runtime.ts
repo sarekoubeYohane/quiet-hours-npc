@@ -1,5 +1,5 @@
 import { isModelProvider, modelMode, modelProviders, providerForMode, type ModelProvider } from './model-providers';
-import { playerAccount, playerBilling, reconcileOperationUsage, type PlayerAccountView } from './player-account-budget';
+import { playerAccount, playerBilling, reconcileOperationUsage } from './player-account-budget';
 import { readEffectiveModels } from './model-settings-store';
 import { ensureAccountOperationLedger } from './world-saves';
 import { type ModelObserver, ModelResponseTimeout } from './model-adapter';
@@ -13,6 +13,7 @@ import { worldForClient } from './acceptance-scene';
 import { EffectValidationError } from './world-effects';
 import { type AdjudicationFailure, type WorldTaskServices } from './adjudication';
 import { type DispatchKind, type PriceInput } from './costs';
+import { modelTasks, type DispatchWiring } from './model-task';
 import { env } from 'cloudflare:workers';
 import { boundRecallStorage } from './recall';
 import { RecallServiceError } from './recall-services';
@@ -102,17 +103,13 @@ export const respond = (body: Record<string, unknown>, status = 200): OperationR
 export type OperationChecks = { b: OperationBody; accountId: string; binding: SaveBinding; id: string };
 export type WorldChecks = OperationChecks & { world: World; version: number };
 type Checked = OperationReply | void | undefined;
-type Billing = ReturnType<typeof playerBilling>;
-export type ModelDispatch = {
-  observer: ModelObserver | undefined; fetcher: ReturnType<Billing['fetcher']>; sent: Billing['markSent']; beforeDispatch: ReturnType<Billing['beforeDispatch']>; onSettled: Billing['finish'];
-  reportUsage: (...after: ((tokens: TokenUsage) => void)[]) => (tokens: TokenUsage) => Promise<void>;
-};
-/** 取得租約後交給 handler 的能力。派送模型只能經 `dispatchModel` 取得接線。 */
+/** 取得租約後交給 handler 的能力。派送模型只能經模型任務（`modelTasks`）。 */
 export type OperationContext = WorldChecks & {
-  operationId: string; issuedAt: number; accountPlayer: PlayerAccountView; services?: WorldTaskServices; trace: WorldTrace;
+  operationId: string; issuedAt: number; services?: WorldTaskServices; trace: WorldTrace;
   decisionTrace: ReturnType<typeof createDecisionTrace> | undefined; workDeadline: number;
-  verifyLease: () => Promise<void>; workWait: <T>(promise: Promise<T>) => Promise<T>; modelSignal: () => AbortSignal;
-  dispatchModel: (task: DispatchKind, world: World, actor: Character | undefined, provider: ModelProvider, model: string, key: string, options: { evidence: boolean; withinWorkDeadline: boolean; forward?: typeof fetch; /** 沒有對象人物時，決策實錄仍保存送出內容與回覆。 */ traceContent?: boolean }) => ModelDispatch;
+  verifyLease: () => Promise<void>; workWait: <T>(promise: Promise<T>) => Promise<T>;
+  /** 這次操作的模型任務（`lib/model-task.ts`）。`roundUsage`：推進回合沿用回合開始時取得的世界內用量。 */
+  modelTasks: (roundUsage?: () => AIUsage) => ReturnType<typeof modelTasks>;
   /** 切換故事後，讓較早的操作身分全部視為已過期。 */
   forgetEarlierOperations: () => void;
 };
@@ -366,11 +363,11 @@ export async function runOperation({accountId,binding,body,bodyLength,timePolicy
     };
     // 派送模型的共同接線：帳號預算預留與結算、決策追溯與操作證據的 observer 都在這裡接上。
     // 各派送點的差異以參數明示（#338 對照表），這裡不改變任何一處的既有行為。
-    const dispatchModel=(task:DispatchKind,w:World,actor:Character|undefined,provider:ModelProvider,model:string,key:string,options:{evidence:boolean;withinWorkDeadline:boolean;forward?:typeof fetch;traceContent?:boolean})=>{
+    const dispatchModel=(task:DispatchKind,w:World,actor:Character|undefined,provider:ModelProvider,model:string,key:string,options:{evidence:boolean;withinWorkDeadline:boolean;traceContent?:boolean})=>{
       const observer:ModelObserver|undefined=decisionTrace?.observer(task,actor,{...w,modelPrices:accountPlayer.prices},provider,model,key,options.evidence&&actor?evidence?.observer(task,actor.id,provider,model,key):undefined,options.traceContent);
       return {
         observer:options.withinWorkDeadline&&observer?((event:Parameters<ModelObserver>[0])=>workWait(Promise.resolve(observer(event)))) as ModelObserver:observer,
-        fetcher:billing!.fetcher(options.forward),sent:billing!.markSent,
+        sent:billing!.markSent,
         beforeDispatch:billing!.beforeDispatch(provider,model,task),
         onSettled:billing!.finish,
         /** 先結算帳號帳本，再依序回報世界內用量與費用。 */
@@ -381,7 +378,8 @@ export async function runOperation({accountId,binding,body,bodyLength,timePolicy
     let adjudicationFailure: AdjudicationFailure | undefined;
     let extras: Record<string, unknown> = {};
     {
-      const outcome = await handler.run?.({ ...checks, world, version, operationId, issuedAt, accountPlayer, services, trace, decisionTrace, workDeadline, verifyLease, workWait, modelSignal, dispatchModel, forgetEarlierOperations: () => { journal.floor = Math.max(journal.floor, issuedAt - 1); } });
+      const wiring: DispatchWiring = { ...checks, world, version, operationId, accountPlayer, services, verifyLease, workWait, modelSignal, dispatchModel, traceDispatch: () => traceWorld(trace, 'model-dispatch') };
+      const outcome = await handler.run?.({ ...checks, world, version, operationId, issuedAt, services, trace, decisionTrace, workDeadline, verifyLease, workWait, modelTasks: roundUsage => modelTasks(wiring, roundUsage), forgetEarlierOperations: () => { journal.floor = Math.max(journal.floor, issuedAt - 1); } });
       if (outcome?.world) world = outcome.world;
       failure = outcome?.failure; adjudicationFailure = outcome?.adjudicationFailure; extras = outcome?.extras ?? {};
     }
