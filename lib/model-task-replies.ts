@@ -1,4 +1,5 @@
 import { ZodError, type ZodIssue } from 'zod';
+import { CharacterTemplateValidationError } from './character-templates';
 import { DecisionFieldError } from './decision-field-error';
 import { redactDiagnosticText } from './diagnostic-redaction';
 import { requestModel, type ModelService } from './model-adapter';
@@ -7,7 +8,7 @@ import type { ModelTaskContent, ReplyVerdict } from './model-task';
 /**
  * 製作工作的回覆在哪一步被拒絕（#418）。`message` 只有原因本身，不含工作名稱；給使用者的整句由 `setupFailure` 組成。
  * `fixable`：只看回覆與當初送出的輸入就能判定、可以把原因回送給模型的失敗（第 2 類）。
- * 超過大小上限與套用到世界時的失敗不可修正（第 3 類）。
+ * 超過大小上限與套用到世界時的失敗不可修正（第 3 類）。判定把不可修正的失敗標成 `final`，模型任務 module 就不重問。
  */
 export class SetupReplyError extends Error {
   constructor(readonly step: '解析' | '驗證' | '套用', reason: string, readonly fixable = false) { super(reason); }
@@ -41,7 +42,7 @@ export function zodFieldError(error: ZodError, candidate: unknown, note = ''): D
  * `hideReceived`：回覆不落地的工作（人物卡判讀）只報欄位與預期，不帶收到的值。
  */
 export const judgeReply = <T>(options: { limit?: number; bytes?: boolean; key?: string; hideReceived?: boolean }, read: (candidate: unknown) => T) => (reply: string): ReplyVerdict<T> => {
-  const refuse = (step: SetupReplyError['step'], reason: string, fixable: boolean): ReplyVerdict<T> => ({ valid: false, reason, error: new SetupReplyError(step, reason, fixable) });
+  const refuse = (step: SetupReplyError['step'], reason: string, fixable: boolean): ReplyVerdict<T> => ({ valid: false, reason, final: !fixable, error: new SetupReplyError(step, reason, fixable) });
   const secrets = [options.key ?? ''];
   const diagnose = (issue: DecisionFieldError) => options.hideReceived ? redactDiagnosticText(`欄位 ${issue.field}：預期 ${issue.expected}。`, secrets) : issue.diagnostic(secrets);
   const size = new TextEncoder().encode(reply).length;
@@ -53,9 +54,17 @@ export const judgeReply = <T>(options: { limit?: number; bytes?: boolean; key?: 
   catch (error) {
     const issue = error instanceof ZodError ? zodFieldError(error, candidate) : error;
     if (issue instanceof DecisionFieldError) return refuse('驗證', diagnose(issue), true);
-    return error instanceof Error ? { valid: false, reason: error.message, error } : { valid: false, reason: String(error) };
+    // 其餘錯誤不可修正；例外是補寫後初始記憶超量（#418 決定 C：歸第 2 類，錯誤類別照舊）。
+    return error instanceof Error ? { valid: false, reason: error.message, final: !(error instanceof CharacterTemplateValidationError), error } : { valid: false, reason: String(error), final: true };
   }
 };
+
+const setupRepairInstruction = (reason: string) => JSON.stringify({ validationFailed: true, validationError: reason, instruction: '你上一份回覆沒有通過檢查，尚未被採用，設定沒有任何改變。validationError 是檢查訊息。請維持原本的內容，只修正 validationError 指出的問題，依同一份契約重新回傳完整的 JSON。' });
+/**
+ * 製作工作的格式修正（#419）：替任務內容加上 `repair`。回送給模型的原回覆上限 = 該工作的輸出 token 上限 × 4 字元（#411），
+ * 由這裡計算，各工作不另外寫數字；修正說明是製作工作共用的一份。要不要重問由模型任務 module 決定（建置開啟格式修正、判定沒有標成 `final`、還沒重問過）。
+ */
+export const repairable = <T>(content: ModelTaskContent<T> & { maxOutputTokens: number }): ModelTaskContent<T> => ({ ...content, repair: { echoLimit: content.maxOutputTokens * 4, instruct: setupRepairInstruction } });
 
 /** 不經模型任務 module、直接呼叫模型傳輸的舊入口共用；只剩量測腳本使用（#411 第 5 段收尾）。 */
 export async function askDirectly<T>(task: ModelTaskContent<T>, service: ModelService, options: Parameters<typeof requestModel>[3]): Promise<T> {

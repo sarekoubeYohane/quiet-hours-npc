@@ -2,7 +2,7 @@ import { meaningfulText } from './text-equivalence';
 import { requestModel, type ModelService } from './model-adapter';
 import type { ModelTaskContent } from './model-task';
 import { DecisionFieldError } from './decision-field-error';
-import { askDirectly, judgeReply } from './model-task-replies';
+import { askDirectly, judgeReply, repairable } from './model-task-replies';
 import { characterDraftFieldNames, missingCharacterText, type CharacterDraft } from './character-drafts';
 import { cardAttributeNames, type CardAttribute, type CardFormation, type CardValues } from './character-cards';
 export type BonusCandidate={target:CardAttribute|'capacity';source:string;quote:string;substantive:boolean};
@@ -34,7 +34,7 @@ export function characterFormationIssue(draft:CharacterDraft):string|undefined {
 /** 「人物卡判讀」這項模型任務的內容：訊息、回覆契約、輸出上限與對回覆的判定。 */
 export function cardAssessmentTask(draft:CharacterDraft,key=''):ModelTaskContent<CardAssessment> {
  const schema={type:'object',properties:{bonuses:{type:'array',maxItems:18,items:{type:'object',properties:{target:{type:'string',enum:targets},source:{type:'string',enum:sources},quote:{type:'string',maxLength:2400},substantive:{type:'boolean'}},required:['target','source','quote','substantive'],additionalProperties:false}}},required:['bonuses'],additionalProperties:false};
- return {messages:[
+ return repairable({messages:[
   {role:'system',content:'你只判讀人物已確認文字的有界背景候選。不得決定骰式、骰點、數值、配點或新增規則。可提出 strength/endurance/dexterity/perception/appearance/capacity 的正向背景候選，每項至多一項；沒有充分依據就留空。每項必須引用一個 source 的原文 quote。使用者概念也是使用者來源。AI 自行補入、未知來源的原文不因採納而獲得獎勵；AI／未知原文只有使用者實質新增或改變該項意義，且引文承接實際新增意義才可標 substantive=true。只改標點、格式、同義字、錯字、名字或無關背景數字不算實質修改。不要從AI未改片段取得候選，也不要因其他欄位有修改就替未改內容加權。容量指穩定心理餘裕，與當前心情／需求分開。不提出負向或需求特性獎勵。只回JSON。'},
   {role:'user',content:JSON.stringify({task:'character-card-assessment-v1',concept:draft.concept,fields:draft.fields,provenance:draft.provenance})},
  // 判讀的回覆不落地：欄位診斷只報欄位與預期，不帶收到的值，欄位路徑也不取自回覆的鍵。
@@ -65,7 +65,7 @@ export function cardAssessmentTask(draft:CharacterDraft,key=''):ModelTaskContent
   if(!bonuses.some(item=>item.target===value.target))bonuses.push({...value});
  }
  return {bonuses};
- })};
+ })});
 }
 /** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
 export const assessCharacterCard=(draft:CharacterDraft,service:ModelService,options:Parameters<typeof requestModel>[3])=>askDirectly(cardAssessmentTask(draft),service,options);

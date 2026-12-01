@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {requestModel,type ModelService} from './model-adapter';
 import type {ModelTaskContent} from './model-task';
-import {askDirectly,judgeReply} from './model-task-replies';
+import {askDirectly,judgeReply,repairable} from './model-task-replies';
 import type {CityDraft} from './city-draft';
 import {cityWalkSchema} from './city-finalization';
 import type {OpeningDraft} from './opening-drafts';
@@ -35,7 +35,7 @@ export function openingRoadRepairTask(city:CityDraft,key=''):ModelTaskContent<Ci
  const existing=city.finalization?.walks??[];
  const input={task:'opening-road-repair-v1',places:city.places.map(({id,name})=>({id,name})),walks:[...existing],
   isolatedPlaceIds:city.isolatedPlaceIds??[],groups};
- return {messages:[
+ return repairable({messages:[
   {role:'system',content:'只建議讓不同分組之間可分段互達的最少跨場所步行道路。保留既有每一路段，不連往明示隔離的場所。使用提供的場所實例 ID 及 1 至 180 的步行分鐘，只回覆新增道路。'},
   {role:'user',content:JSON.stringify(input)},
  ],contract:outputSchema,maxOutputTokens:2048,judge:judgeReply({key},candidate=>{
@@ -54,7 +54,7 @@ export function openingRoadRepairTask(city:CityDraft,key=''):ModelTaskContent<Ci
   components.splice(components.indexOf(second),1);
  }
  return {...city,finalization:{spaces:city.finalization?.spaces??[],walks}};
- })};
+ })});
 }
 /** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
 export const repairOpeningRoads=(city:CityDraft,service:ModelService,options:Parameters<typeof requestModel>[3])=>askDirectly(openingRoadRepairTask(city),service,options);
