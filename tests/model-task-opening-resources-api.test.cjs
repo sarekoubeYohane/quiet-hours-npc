@@ -122,7 +122,7 @@ test('回覆不合契約時操作失敗、世界沒有新增物資，只派送�
  const {response}=await prepare({modelTransport:model});
  const result=await response.json();
  assert.equal(response.status,502,JSON.stringify(result));
- assert.equal(result.error,'日常物資未能完整確認，尚未新增物資；原世界與回合已保留。');
+ assert.equal(result.error,'開局備料的回覆驗證失敗：欄位 supplies[0].portions：收到 "很多"，預期 數字。尚未新增物資；原世界與回合已保留。');
  assert.equal(model.dispatches.length,1);
  const after=await read();
  assert.equal(after.world.supplies?.length??0,0);
