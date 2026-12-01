@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {requestModel,type ModelService} from './model-adapter';
 import type {ModelTaskContent} from './model-task';
-import {askDirectly,judgeBy} from './model-task-replies';
+import {askDirectly,judgeReply} from './model-task-replies';
 import type {CityDraft} from './city-draft';
 import {cityWalkSchema} from './city-finalization';
 import type {OpeningDraft} from './opening-drafts';
@@ -30,7 +30,7 @@ export function openingRepairSource(original:OpeningDraft,latest:OpeningDraft,pr
 }
 
 /** 「補路建議」這項模型任務的內容：訊息、回覆契約、輸出上限與對回覆的判定。 */
-export function openingRoadRepairTask(city:CityDraft):ModelTaskContent<CityDraft> {
+export function openingRoadRepairTask(city:CityDraft,key=''):ModelTaskContent<CityDraft> {
  const {groups}=openingRoadNetwork(city);
  const existing=city.finalization?.walks??[];
  const input={task:'opening-road-repair-v1',places:city.places.map(({id,name})=>({id,name})),walks:[...existing],
@@ -38,8 +38,8 @@ export function openingRoadRepairTask(city:CityDraft):ModelTaskContent<CityDraft
  return {messages:[
   {role:'system',content:'只建議讓不同分組之間可分段互達的最少跨場所步行道路。保留既有每一路段，不連往明示隔離的場所。使用提供的場所實例 ID 及 1 至 180 的步行分鐘，只回覆新增道路。'},
   {role:'user',content:JSON.stringify(input)},
- ],contract:outputSchema,maxOutputTokens:2048,judge:judgeBy(raw=>{
- const proposed=repairSchema.parse(JSON.parse(raw));
+ ],contract:outputSchema,maxOutputTokens:2048,judge:judgeReply({key},candidate=>{
+ const proposed=repairSchema.parse(candidate);
  const walks=[...existing];
  // Recheck after each accepted bridge: two suggestions can close the same gap.
  const occupied=new Set(walks.map(walk=>walkPairKey(walk.places)));

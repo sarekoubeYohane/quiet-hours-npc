@@ -1,5 +1,6 @@
 import { isModelProvider, providerForMode } from './model-providers';
-import { openingResourcesTask, mapResourceActors, applyOpeningResources, validateOpeningResourceRequest } from './opening-resources';
+import { openingResourcesTask, mapResourceActors, applyOpeningResources, unbound } from './opening-resources';
+import { arrangementBlock, resourcesBlock, setupFailure, type SetupWork } from './setup-work-checks';
 import { modelTasks, ReplyRefused } from './model-task';
 import {openingRoadRepairTask,openingRepairSource} from './opening-road-repair';
 import { readArrangement, storeArrangementResult,storedArrangementResult,type ArrangementRequest } from './opening-arrangement-store';
@@ -15,7 +16,7 @@ import { enablePersonalNeeds, validateBodyNeedsSetup } from './body-needs-policy
 import { characterSetupSchema, formCharacterAttributes } from './character-attributes';
 import { controlledFeelingsTask } from './controlled-feelings';
 import { readMentalEnergyTestPolicy } from './mental-energy';
-import { CharacterTemplateValidationError, initialMemoryCapacityError } from './character-templates';
+import { initialMemoryCapacityError } from './character-templates';
 import { initializeCity } from './city-initialization';
 import { readOpeningDescription, openingRelationshipsTask } from './opening-relationship-generation';
 import { cityDraftSchema, prepareCity } from './city-creation';
@@ -253,60 +254,59 @@ const setupOperation = (flags: Pick<OperationHandler, 'accountWorkspace' | 'larg
     }
       state.openingPreview = openingPreview;
     },
-    accepted({ b, world, version }) {
-      const { preparingResources } = state;
-    if(preparingResources){
-      if(b.expectedVersion!==version)return respond({error:'世界已變更，請重新讀取後再準備物資。',operationSettled:true},409);
-      try{validateOpeningResourceRequest(world,b.resourceRequest);}catch(error){return respond({error:(error as Error).message,operationSettled:true},409);}
-    }
+    // 使用者輸入與世界前提的檢查都在受理前：不合規定就不派送、不佔用操作身分（#418 第 1 類）。
+    async accepted({ b, accountId, world, version }) {
+    if(state.preparingResources&&b.expectedVersion!==version)return respond({error:'世界已變更，請重新讀取後再準備物資。',operationSettled:true},409);
+    const blocked=state.preparingResources?resourcesBlock(world,b.resourceRequest):state.arrangement&&await arrangementBlock(accountId,world,state.arrangement);
+    if(blocked)return respond({error:blocked.error,...(blocked.status===409?{operationSettled:true}:{})},blocked.status);
     },
     async run(ctx): Promise<OperationOutcome> {
       const { b, accountId, operationId, world, workWait } = ctx, runModelTask = modelTasks(ctx);
-      let failure: Error | undefined;
+      const { arrangingOpening, assessingCard, preparingResources, initializingCity, arrangement, assessingDraft, openingDescription, characterGeneration, city, openingPreview } = state;
+      let failure: Error | undefined, work: SetupWork = preparingResources ? 'opening-resources' : arrangingOpening ? 'opening-arrangement' : assessingCard ? 'card-assessment' : characterGeneration ? 'character-generation' : initializingCity ? 'initialize-city' : 'opening-relationships';
       let generatedCharacter: NonNullable<typeof state.characterGeneration>['fields'] | undefined;
       let suggestedOpening: CityDraft | undefined, finalizedCity: CityDraft | undefined;
-      const { arrangingOpening, assessingCard, preparingResources, initializingCity, arrangement, assessingDraft, openingDescription, characterGeneration, city, openingPreview } = state;
       let finalizationPreview: typeof openingPreview;
       try {
         if(preparingResources){
           const prepared=structuredClone(world);
-          applyOpeningResources(prepared,await runModelTask({name:'opening-resources',build:()=>openingResourcesTask(prepared,b.resourceRequest as string)}));
+          applyOpeningResources(prepared,await runModelTask({name:'opening-resources',build:({key})=>openingResourcesTask(prepared,b.resourceRequest as string,key)}));
           world.supplies=prepared.supplies;world.objects=prepared.objects;
           world.routinePlaces=prepared.routinePlaces;world.openingResources=prepared.openingResources;
         } else if(arrangingOpening&&arrangement){
           const requested=JSON.parse(arrangement.request) as ArrangementRequest;
           const snapshot=JSON.parse(arrangement.snapshot) as OpeningDraft;
           let city=snapshot.body.city;
-          if(requested.purpose==='resources'){
+          if(requested.purpose==='resources'){work='arrange-resources';
             const {world:candidate}=await prepareCity(accountId,city,world,snapshot.sources);
             if(!candidate)throw Error('請先完成起點與物資配置。');
             delete candidate.openingResources;
-            const addition=await runModelTask({name:'opening-resources',build:()=>openingResourcesTask(candidate,requested.resourceRequest??'')});
+            const addition=await runModelTask({name:'opening-resources',build:({key})=>openingResourcesTask(candidate,requested.resourceRequest??'',key)});
             const plan=mapResourceActors(addition,id=>{
               const source=candidate.characters.find(actor=>actor.id===id)?.profileSource?.id;
-              if(!source)throw Error('物資指定了未選人物。');
+              if(!source)throw unbound('物資指定了未選人物。');
               return source;
             });
             city={...city,resourcePlan:{supplies:[...city.resourcePlan?.supplies??[],...plan.supplies],
               furnishingGrants:[...city.resourcePlan?.furnishingGrants??[],...plan.furnishingGrants.filter(row=>!city.resourcePlan?.furnishingGrants.some(old=>old.objectId===row.objectId))],unavailable:plan.unavailable}};
             await workWait(storeArrangementResult(accountId,arrangement.draft_id,operationId,cityDraftSchema.parse(city)));
-          }else if(requested.repairOf){
+          }else if(requested.repairOf){work='opening-road-repair';
             const source=await workWait(readArrangement(accountId,arrangement.draft_id,requested.repairOf.operationId));
             if(!source?.result||source.revision!==requested.repairOf.version)throw Error('補路依據已變更。');
             const proposal=storedArrangementResult(source);
             const frozen=openingRepairSource(JSON.parse(source.snapshot),snapshot,proposal.city);
-            const city=await runModelTask({name:'opening-road-repair',build:()=>openingRoadRepairTask(frozen)});
+            const city=await runModelTask({name:'opening-road-repair',build:({key})=>openingRoadRepairTask(frozen,key)});
             await workWait(storeArrangementResult(accountId,arrangement.draft_id,operationId,city,proposal));
           }else{
-            const result=await runModelTask({name:'opening-arrangement',build:()=>openingArrangementTask(snapshot,requested)});
+            const result=await runModelTask({name:'opening-arrangement',build:({key})=>openingArrangementTask(snapshot,requested,key)});
             await workWait(storeArrangementResult(accountId,arrangement.draft_id,operationId,result.city,{roomItems:result.roomItems}));
           }
         } else if (assessingCard && assessingDraft) {
           // 判讀結果刻意不給使用者看：私有決策實錄只留收據。
-          const assessment = await runModelTask({name:'card-assessment',receiptOnly:true,build:()=>cardAssessmentTask(assessingDraft)});
+          const assessment = await runModelTask({name:'card-assessment',receiptOnly:true,build:({key})=>cardAssessmentTask(assessingDraft,key)});
           await workWait(saveCardAssessment(accountId,assessingDraft.id,operationId,assessment));
         } else if (characterGeneration) {
-          generatedCharacter = await runModelTask({name:'character-generation',build:()=>characterGenerationTask(characterGeneration)});
+          generatedCharacter = await runModelTask({name:'character-generation',build:({key})=>characterGenerationTask(characterGeneration,key)});
         } else if (openingPreview && city?.success) {
           const draft = city.data;
           if (initializingCity) {
@@ -320,11 +320,11 @@ const setupOperation = (flags: Pick<OperationHandler, 'accountWorkspace' | 'larg
             finalizationPreview = preview;
           } else if (openingDescription !== undefined) {
             const preview = openingPreview;
-            suggestedOpening = await runModelTask({name:'opening-relationships',build:()=>openingRelationshipsTask(draft,preview,openingDescription)});
+            suggestedOpening = await runModelTask({name:'opening-relationships',build:({key})=>openingRelationshipsTask(draft,preview,openingDescription,key)});
           }
         }
       } catch (error) {
-        failure = error instanceof BudgetExceeded || error instanceof CharacterTemplateValidationError ? error : Error(preparingResources ? '日常物資未能完整確認，尚未新增物資；原世界與回合已保留。' : assessingCard ? '人物背景未能判讀，尚未形成數值，原文字已保留。' : characterGeneration ? '人物草稿未能生成，原設定已保留。' : initializingCity ? '場所未能定稿，原設定已保留。' : '開局關聯未能整理，原設定已保留。');
+        failure = setupFailure(error, work);
       }
       return { failure, extras: { ...(generatedCharacter ? { generatedCharacter } : {}), ...(suggestedOpening ? { suggestedOpening } : {}), ...(finalizedCity ? { finalizedCity, preview:finalizationPreview } : {}) } };
     },
