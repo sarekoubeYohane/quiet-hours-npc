@@ -49,7 +49,9 @@ export function resourcesBlock(world: World, request: unknown): Block {
  * 操作不受理、不派送、不產生用量。輸入過長回 400；前提已過期回 409。
  */
 export async function arrangementBlock(accountId: string, world: World, arrangement: ArrangementRow): Promise<Block> {
-  const requested = JSON.parse(arrangement.request) as ArrangementRequest, snapshot = JSON.parse(arrangement.snapshot) as OpeningDraft;
+  let requested: ArrangementRequest, snapshot: OpeningDraft;
+  // 整理紀錄讀不出來不是使用者輸入的問題：放行，交給 run 照舊以固定句失敗。
+  try { requested = JSON.parse(arrangement.request); snapshot = JSON.parse(arrangement.snapshot); } catch { return; }
   if (requested.purpose === 'resources') {
     const { world: candidate } = await prepareCity(accountId, snapshot.body.city, world, snapshot.sources);
     if (!candidate) return { error: '請先完成起點與物資配置。', status: 409 };
