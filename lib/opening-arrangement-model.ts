@@ -1,9 +1,8 @@
 import {protectOpeningStart} from './opening-starts';
 import {z} from 'zod';
-import {requestModel,type ModelService} from './model-adapter';
 import type {ModelTaskContent} from './model-task';
 import {DecisionFieldError} from './decision-field-error';
-import {askDirectly,judgeReply,repairable,zodFieldError} from './model-task-replies';
+import {judgeReply,repairable,zodFieldError} from './model-task-replies';
 import {cityDraftSchema} from './city-creation';
 import {pairKey} from './city-finalization';
 import type {OpeningDraft} from './opening-drafts';
@@ -59,5 +58,3 @@ export function openingArrangementTask(draft:OpeningDraft,work:ArrangementWork={
  return {city,roomItems};
  })});
 }
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
-export const arrangeOpening=(draft:OpeningDraft,service:ModelService,options:Parameters<typeof requestModel>[3],work:ArrangementWork={})=>askDirectly(openingArrangementTask(draft,work),service,options);

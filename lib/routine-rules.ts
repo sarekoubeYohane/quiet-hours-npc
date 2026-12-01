@@ -8,7 +8,6 @@ import { bindRoutineProgram } from './routine-programs';
 import type { RoutineProgram } from './routine-program-contract';
 import { parseAdjudicationCandidate, type RoutineApproval } from './adjudication-contract';
 export { routineCandidateSchema } from './adjudication-contract';
-export type { RoutineApproval } from './adjudication-contract';
 import { routineObstacle, blockedRoutine } from './routine-obstacles';
 import type { Action, Character, World } from './world';
 import type { EffectCandidate, SceneSupply, WorldObject, Effect } from './world-effects';

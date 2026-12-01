@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { canSee } from './perception';
-import { requestModel, type ModelService } from './model-adapter';
 import type { ModelTask } from './model-task';
 import { judgeReply, repairable, SetupReplyError } from './model-task-replies';
 import { customRoutinePlaces, dailyRoomAccessible, placeRoles, placeResponsibilities } from './daily-place-context';
@@ -114,15 +113,6 @@ export function openingResourcesTask(world:World,request:string,key=''):Omit<Mod
     judge:judgeReply({limit:48000,bytes:true,key},candidate=>resourcePlanSchema.parse(candidate))});
 }
 
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩測試與量測腳本使用（#411 第 5 段收尾）。 */
-export async function suggestOpeningResources(world:World,request:string,service:ModelService,options:Parameters<typeof requestModel>[3]){
-  const task=openingResourcesTask(world,request);
-  const verdict=await task.judge(await requestModel(service,task.messages,task.contract,{...options,maxOutputTokens:task.maxOutputTokens}));
-  if(verdict.valid)return verdict.value;
-  // 舊入口只問一次；這項任務的判定不會要求續答。
-  throw Error('reason' in verdict?verdict.reason:'舊入口不支援續答。');
-}
-
 export type ResourcePlan=z.infer<typeof resourcePlanSchema>;
 
 export function mapResourceActors(plan:ResourcePlan,resolve:(id:string)=>string):ResourcePlan {
@@ -138,6 +128,3 @@ export function applyOpeningResources(world:World,reply:ResourcePlan){
   world.openingResources={version:1,minute:world.minute,supplies:receipts,furnishingGrants:reply.furnishingGrants,unavailable:reply.unavailable};
 }
 
-export async function prepareOpeningResources(world:World,request:string,service:ModelService,options:Parameters<typeof requestModel>[3]) {
-  applyOpeningResources(world,await suggestOpeningResources(world,request,service,options));
-}

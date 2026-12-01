@@ -5,7 +5,7 @@ import { regionOf } from './perception';
 import { routineWorldLimits } from './routine-world-contract';
 import { adjudicationRules } from './adjudication-contract';
 import { redactDiagnosticText, sensitiveDiagnosticKey } from './diagnostic-redaction';
-import { requestModel, type ModelMessage, type ModelService } from './model-adapter';
+import type { ModelMessage } from './model-adapter';
 import type { Action, Character, World } from './world';
 import type { ModelTransport } from './model-transport';
 import type { ModelTaskContent } from './model-task';
@@ -140,7 +140,6 @@ export function buildAdjudicationInput(world: World, actor: Character, action: A
 // The caller owns the candidate schema, validation, dispatch budget and commit authority.
 // `repair` is the single retry after a candidate failed the pure format check: the model sees its
 // own reply and the parser's message, and answers the same input again.
-export type AdjudicationRepair = { raw: string; error: string };
 /** 格式修正時回送給模型的原回覆上限：世界裁定輸出 token 上限 12000 × 4 字元（#411）。 */
 const adjudicationRepairEchoLimit = routineWorldLimits.maxOutputTokens * 4;
 const adjudicationMessages = (input: AdjudicationInput): ModelMessage[] => [
@@ -165,16 +164,6 @@ export function adjudicationTask(input: AdjudicationInput, schema: object, forma
     judge: raw => { const reason = formatError(raw); return reason ? { valid: false, reason } : { valid: true, value: raw }; },
     repair: { echoLimit: adjudicationRepairEchoLimit, instruct: reason => { onRepair?.(reason); return adjudicationRepairInstruction(reason); } },
   };
-}
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩測試與診斷工具使用（#411 第 5 段收尾）。 */
-export function requestAdjudication(input: AdjudicationInput, service: ModelService, schema: object, options: Parameters<typeof requestModel>[3], repair?: AdjudicationRepair): Promise<string> {
-  return requestModel(service, [
-    ...adjudicationMessages(input),
-    ...(repair ? [
-      { role: 'assistant', content: repair.raw.slice(0, adjudicationRepairEchoLimit) },
-      { role: 'user', content: adjudicationRepairInstruction(repair.error) },
-    ] : []),
-  ], schema, {...options,...adjudicationOutputLimit(input)});
 }
 export function validateExistingAdjudication(candidate: unknown): void {
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate) || Object.keys(candidate).length !== 1 || !('status' in candidate) || candidate.status !== 'accepted') {

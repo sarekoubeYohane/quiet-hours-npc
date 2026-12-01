@@ -12,7 +12,6 @@ import type { Outcome } from './d20';
 // Shared bounds drive prompt, provider schema and local candidate validation.
 // This module accepts no World and performs no binding, randomness or effects.
 import { adjudicationLimits, routineOperations, effectKinds, naturalChangeLimits, stateChangeLimits, externalStateLimits, physicalEffectLimits } from './adjudication-limits';
-export { adjudicationLimits, routineOperations, effectKinds, naturalChangeLimits, stateChangeLimits, externalStateLimits, physicalEffectLimits } from './adjudication-limits';
 
 // An explanation is bounded, self-reported output, never an execution premise.
 // Missing/null is deliberately distinct from a reconstructed or inferred reason.

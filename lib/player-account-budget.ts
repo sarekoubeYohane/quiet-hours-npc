@@ -167,10 +167,9 @@ export function playerBilling(owner:string,storageOwner:string,operationId:strin
   };
   /** 請求實際送出時呼叫：之後這筆派送結束而沒有用量回報時，視為結果不明而不是取消。 */
   const markSent=()=>{sent=true;};
-  const fetcher=(forward:typeof fetch=fetch):typeof fetch=>(url,init)=>{init?.signal?.throwIfAborted();markSent();return forward(url,init);};
   async function settle(desiredFor:(previous:AIUsage)=>AIUsage,phase:'known'|'cancelled'){if(!pending)throw Error('找不到原帳號模型派送。');await settleAccountDispatch(owner,storageOwner,pending,desiredFor,phase);pending=undefined;}
   const report=(tokens:TokenUsage)=>{operationUsage.inputTokens+=tokens.inputTokens;operationUsage.outputTokens+=tokens.outputTokens;return settle(previous=>knownDispatchUsage(previous,tokens),'known');};
-  return {beforeDispatch,fetcher,markSent,report,finish};
+  return {beforeDispatch,markSent,report,finish};
 }
 
 /** Keep world-local diagnostics faithful without making them the account authority. */

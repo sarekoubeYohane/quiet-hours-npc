@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const load = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, name + '.cjs'));
-const {aiDecision} = load('models');
+const {aiDecision} = require('../tooling/verification/direct-model-entries.cjs')(load);
 const {seedWorld} = load('world');
 const {initialDirection} = load('pursuits');
 const {createFormalMentalEnergy} = load('formal-mental-policy');

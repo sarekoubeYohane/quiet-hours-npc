@@ -41,7 +41,7 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 1. `tests/run-activities.mjs`：約 120 個經世界 API 的整合測試。
 2. `tests/run-auth.mjs`：登入、模型 Key、重置。
-3. `node --test`：人物、場景、開局、存檔、模型設定等較新的 route（`.mjs`）。
+3. `node --test`：人物、場景、開局、存檔、模型設定等較新的 route（`.mjs`），以及模型傳輸的守門檢查 `tests/model-transport-boundary.test.mjs`（#420）：掃 `lib/`、`app/`、`components/` 的原始碼，模型任務 module 以外出現 `requestModel`、`streamingTransport`、引用模型傳輸 interface 或腳本模型，或 handler 碰到派送接線就失敗。新增合法的呼叫者時要改這個檔的白名單。
 4. `node --test`：真 workerd 的登入與 Key 測試、migration 守門，以及一個實驗檢查。
 5. `tooling/experiments/pursuit-runner-228.test.mjs`：獨立一段，因為它會暫時改動再還原本機原始碼。不要與其他測試並行。
 
@@ -88,7 +88,7 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 檔名不一定等於模組名，例如 `d100-api.test.cjs` 測的是 `lib/action-checks.ts`。
 
-`tests/` 會 import `tooling/verification/` 內的數個模組，搬動 tooling 會影響測試。`.cjs` 與 `.mjs` 都不在 typecheck 範圍內。
+`tests/` 會 import `tooling/verification/` 內的數個模組，搬動 tooling 會影響測試。其中 `direct-model-entries.cjs` 提供不經模型任務 module、直接呼叫模型傳輸的 `aiDecision`、`requestAdjudication`、`prepareOpeningResources`、`askOnce`（#420 從 `lib/` 搬出）：`require('../tooling/verification/direct-model-entries.cjs')(load)`，`load` 是測試自己載入轉譯後 `lib/` 模組的函式。它只給直接驗證任務內容與請求本文的既有測試與 `tooling/` 腳本用，新測試一律經 route 與腳本模型。`.cjs` 與 `.mjs` 都不在 typecheck 範圍內。
 
 ## CI
 

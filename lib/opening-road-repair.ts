@@ -1,7 +1,6 @@
 import {z} from 'zod';
-import {requestModel,type ModelService} from './model-adapter';
 import type {ModelTaskContent} from './model-task';
-import {askDirectly,judgeReply,repairable} from './model-task-replies';
+import {judgeReply,repairable} from './model-task-replies';
 import type {CityDraft} from './city-draft';
 import {cityWalkSchema} from './city-finalization';
 import type {OpeningDraft} from './opening-drafts';
@@ -56,5 +55,3 @@ export function openingRoadRepairTask(city:CityDraft,key=''):ModelTaskContent<Ci
  return {...city,finalization:{spaces:city.finalization?.spaces??[],walks}};
  })});
 }
-/** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
-export const repairOpeningRoads=(city:CityDraft,service:ModelService,options:Parameters<typeof requestModel>[3])=>askDirectly(openingRoadRepairTask(city),service,options);

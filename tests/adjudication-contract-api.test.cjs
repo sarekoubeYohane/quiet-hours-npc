@@ -63,7 +63,7 @@ const cafeWaterReplies = require('./fixtures/cafe-water-adjudications.json');
 test('the spare-cup adjudication distinguishes an observable object from one the owner can physically reach', async t => {
  const {adjudication:raw} = require(process.env.QUIET_HOURS_ROUND_THIRTEEN_REPLIES || './fixtures/cafe-round-thirteen-replies.json');
  const {authorityForProposal,commitFreeAction,commitActivityPhase} = load('world-effects');
- const {buildAdjudicationInput,requestAdjudication} = load('adjudication');
+ const {buildAdjudicationInput} = load('adjudication'), {requestAdjudication} = require('../tooling/verification/direct-model-entries.cjs')(load);
  const {parseAdjudicationCandidate,routineCandidateSchema} = load('adjudication-contract');
  const {probeCurrent} = load('perception');
  const region = 'place:place-1:room:storeroom', id = 'place:place-1:object:spare-cups';
@@ -159,7 +159,7 @@ test('a malformed activity identity is still rejected on an accepted ordinary ca
 });
 
 test('the adjudicator receives explicit null identity examples for both non-accepted statuses', async () => {
- const {buildAdjudicationInput, requestAdjudication} = load('adjudication');
+ const {buildAdjudicationInput} = load('adjudication'), {requestAdjudication} = require('../tooling/verification/direct-model-entries.cjs')(load);
  const {routineCandidateSchema} = load('adjudication-contract');
  const world = seedWorld();
  const input = buildAdjudicationInput(world, world.characters[0], {type:'propose',target:'dispenser',content:'裝水喝',purpose:'解渴'});

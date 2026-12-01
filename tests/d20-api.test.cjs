@@ -188,7 +188,7 @@ test('an unchanged method cannot farm fresh rolls, but studying a real reference
 test('the NPC decision input sees the experienced outcome but not the private roll, DC or observer-only project record', async () => {
   const { world } = await tryCraft(1);
   const owner = world.characters.find(c => c.id === 'owner');
-  const { aiDecision } = fromBuild('models');
+  const { aiDecision } = require('../tooling/verification/direct-model-entries.cjs')(fromBuild);
   let payload;
   const fakeFetch = async (url, options) => {
     payload = JSON.parse(options.body);

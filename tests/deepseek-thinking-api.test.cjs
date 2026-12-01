@@ -36,7 +36,7 @@ test('only tasks that opt in think: world adjudication keeps thinking disabled i
  const request = withThinking('low', () => body('deepseek', {allowThinking:false}));
  assert.deepEqual(request.thinking, {type:'disabled'});
  assert.equal(request.max_tokens, 4096);
- const {buildAdjudicationInput, requestAdjudication} = load('adjudication'), {routineCandidateSchema} = load('adjudication-contract'), {seedWorld} = load('world');
+ const {buildAdjudicationInput} = load('adjudication'), {requestAdjudication} = require('../tooling/verification/direct-model-entries.cjs')(load), {routineCandidateSchema} = load('adjudication-contract'), {seedWorld} = load('world');
  const world = seedWorld();
  const input = buildAdjudicationInput(world, world.characters[0], {type:'propose',target:'dispenser',content:'裝水喝',purpose:'解渴'});
  let sent;

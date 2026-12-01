@@ -49,7 +49,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | NPC 輸出的 JSON schema 與契約版本 | `lib/npc-decision-schema.ts`（`npc-decision.v3`） |
 | NPC 輸出的驗證 | `lib/models.ts` 內部的 `parseDecision`，再委派各子系統的 parser |
 | 測試站的 NPC 自主決策提示 | `vite.config.ts` 將 v0.2.4 Markdown 放進測試站建置；`lib/npc-decision-preparation.ts` 依人物實際輸入呼叫 `lib/npc-prompt-rewrite.ts` 組裝，每次派送與回想續答都以完整 request 計算大小。測試站 `/api/environment` 顯示 `npcDecisionPrompt`。 |
-| 實際打模型 API | `lib/model-adapter.ts` 的 `requestModel`，全專案唯一的 LLM HTTP 出口；回覆一律串流，接收與兩段等待在 `lib/model-stream.ts`，兩種格式的解析在 `lib/model-stream-parse.ts` |
+| 實際打模型 API | `lib/model-adapter.ts` 的 `requestModel`，全專案唯一的 LLM HTTP 出口，只被模型傳輸的正式 adapter（`lib/model-transport.ts`）呼叫；回覆一律串流，接收與兩段等待在 `lib/model-stream.ts`，兩種格式的解析在 `lib/model-stream-parse.ts` |
 | 骰子與檢定（D20 與 d100） | `lib/action-checks.ts` 的 `resolveActionCheck`；`lib/d20.ts` 只有 D20 與共用的 `Resolution` 型別 |
 | 天上意志的裁定 | `lib/adjudication.ts`（呼叫）、`lib/adjudication-contract.ts`（schema 與 parser）、`lib/adjudication-limits.ts`（上限） |
 | 物件效果的檢查與提交 | `lib/world-effects.ts` 的 `commitFreeAction`、`commitActivityPhase`；狀態讀寫在 `lib/world-state.ts` |
@@ -72,7 +72,8 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 回合時間預算（610／640／655 秒，`round-v2`；模型首段 30 秒、閒置 15 秒） | `lib/round-time-policy.ts` |
 | 操作的受理、收據、重送、租約、提交與失敗回復 | `lib/host-runtime.ts` 的 `runOperation`（主持執行層） |
 | 新增或修改一項操作（驗證與執行） | `lib/host-operations.ts` 的 `hostOperations`，每項操作一個 handler |
-| 派送模型前後的預算、證據與追溯接線 | `lib/host-runtime.ts` 的 `dispatchModel`，經 `OperationContext` 交給 handler |
+| 派送模型前後的預算、證據與追溯接線 | `lib/host-runtime.ts` 的 `runOperation` 組好派送接線（`lib/model-task.ts` 的 `DispatchWiring`），只交給模型任務 module。handler 拿不到接線，只能經 `OperationContext.modelTasks()` 取得 `runModelTask`（#420） |
+| 誰可以呼叫模型傳輸 | 應用程式與領域程式中只有 `lib/model-task.ts`。`tests/model-transport-boundary.test.mjs` 掃 `lib/`、`app/`、`components/` 的原始碼守住這條規則（#420，見 #338）；回想服務的 embedding／向量索引與模型設定頁讀供應商模型清單不是模型任務，不在規則內 |
 | 新增一項模型任務，或把既有派送點改走模型任務 module | `lib/model-task.ts` 的 `modelTasks`；呼叫端只給任務名稱、訊息、回覆契約、輸出 token 上限與對回覆的判定。製作工作的內容寫成 `xxxTask(...)`（例：`openingResourcesTask`、`characterGenerationTask`），回覆的檢查寫進 `lib/model-task-replies.ts` 的 `judgeReply`：以 `DecisionFieldError` 或 zod 的錯誤回報「哪個欄位、收到什麼、預期什麼」。使用者輸入與世界前提的檢查不放在 `xxxTask` 裡，放在 handler 受理前（`lib/setup-work-checks.ts`）。有對象人物的任務另給 `actor`、`label` 與派送預留的 key；要有格式修正就給 `repair`（回送上限與修正說明）；製作工作用 `lib/model-task-replies.ts` 的 `repairable(...)` 包住任務內容，回送上限由輸出 token 上限 × 4 算出，不另外寫數字；不可修正的失敗由判定標成 `final`，module 就不重問；不是用世界的裁定模型、帳本分類不是裁定類的任務另給 `service` 與 `kind`；判定失敗要留在決策實錄的，在判定結果附 `failure`；回覆要求續答時，判定回報 `followUp`（接續的內容），module 會照同樣的順序再派送一次。內容要等讀到 Key 才組得出來的任務用 `build`。目前全部製作工作（#413、#414）、世界裁定（#415，內容在 `lib/adjudication.ts` 的 `adjudicationTask`）、接管後感受（#416，內容在 `lib/controlled-feelings.ts` 的 `controlledFeelingsTask`）與 NPC 自主決策（#417，內容在 `lib/models.ts` 的 `npcDecisionTask`）都經它派送 |
 | 測試裡安排「這項模型任務回覆什麼」 | `lib/scripted-model.ts` 的 `scriptedModel`，經 world route `POST` 的第二個參數 `{ modelTransport }` 帶入；範例見 `tests/model-task-opening-resources-api.test.cjs`、`tests/model-task-setup-work-api.test.cjs`（後者示範經草稿 route 建立待恢復紀錄，再經 world route 帶腳本模型）、`tests/model-task-setup-work-checks-api.test.cjs`（製作工作的派送前檢查與失敗訊息）、`tests/model-task-setup-work-repair-api.test.cjs`（製作工作的格式修正）、`tests/model-task-adjudication-api.test.cjs`（推進回合的世界裁定）、`tests/model-task-npc-decision-api.test.cjs`（NPC 自主決策的格式修正與回想續答；回想服務的 embedding 仍替換 `fetch`）。帶了腳本模型時，那次請求的所有模型任務都由腳本回覆，腳本以 `dispatch.task`（`npc`、`adjudication`、`feelings` 或製作工作名稱）分辨 |
 | 決策追溯與操作證據 | `lib/decision-traces.ts`、`lib/decision-trace-capture.ts`、`lib/operation-evidence.ts` |
@@ -94,7 +95,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 4. **解析模型設定**：`lib/model-settings-store.ts` 的 `readEffectiveModels`（存檔 → 帳號 → 舊世界設定）與 `lib/model-keys.ts`。
 5. **取得租約**：對 `worlds` 做一次帶 `version`、`operations`、`state` 條件的 UPDATE，寫入 `locked_until`。
 6. **建立證據與追溯**：`createOperationEvidence`、`createDecisionTrace`。
-7. **推進**：`lib/activities.ts` 的 `advanceActivities`。它本身不做 I/O，模型呼叫由推進的 handler 以 callback 注入：NPC 自主決策、世界裁定與接管後感受都經 `lib/model-task.ts` 派送（派送前的確認、派送預留與計次都在 module，`advanceActivities` 只呼叫 callback，不自己計次）。製作工作全部由 `lib/model-task.ts` 派送，往下經模型傳輸 interface（`lib/model-transport.ts`）。
+7. **推進**：`lib/activities.ts` 的 `advanceActivities`。它本身不做 I/O，模型呼叫由推進的 handler 以 callback 注入：NPC 自主決策、世界裁定與接管後感受都經 `lib/model-task.ts` 派送（派送前的確認、派送預留與計次都在 module，`advanceActivities` 只呼叫 callback，不自己計次）。製作工作全部由 `lib/model-task.ts` 派送，往下經模型傳輸 interface（`lib/model-transport.ts`）。handler 從 `OperationContext.modelTasks()` 取得 `runModelTask`；應用程式與領域程式中沒有其他地方呼叫模型傳輸。
 8. **每次派送前檢查預算**：`lib/player-account-budget.ts` 的 `playerBilling`，並重新確認租約。
 9. **失敗**：整個回合回復（`restoreWorld`），已發生的用量保留；回 429（預算）或 502。
 10. **提交**：對 `worlds` 做一次條件 UPDATE，`version + 1`、釋放租約、寫入收據。衝突時只保留已付用量。
@@ -125,12 +126,12 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `activities.ts` | 整回合的 orchestrator（`advanceActivities`）與用量、預算判斷 |
 | `activity-lifecycle.ts` | 單一角色計畫的開始、推進、取消、旅程、睡醒 |
 | `paused-activities.ts` | 暫停、復工、放棄 |
-| `models.ts` | NPC 決策的內容：組 system prompt、`parseDecision`，以及交給模型任務 module 的任務內容 `npcDecisionTask`（判定回報有效、不合契約附原因、或回想後要求續答）。`aiDecision` 是直接呼叫模型傳輸的舊入口（只做回想續答、沒有格式修正），只剩測試與 `tooling/experiments/npc-prompt-trial/` 使用 |
+| `models.ts` | NPC 決策的內容：組 system prompt、`parseDecision`，以及交給模型任務 module 的任務內容 `npcDecisionTask`（判定回報有效、不合契約附原因、或回想後要求續答）。不經 module 的 `aiDecision` 已搬到 `tooling/verification/direct-model-entries.cjs`（#420） |
 | `decision-field-error.ts` | 欄位驗證診斷：欄位路徑、收到值與預期格式。NPC 決策送到操作結果與私有實錄；製作工作的回覆檢查也沿用（#418） |
-| `model-task.ts` | 模型任務 module（#411）：`modelTasks(ctx)` 回傳 `runModelTask`。每次派送前確認預算與租約、取得派送預留，送出時世界內用量加一並開始計費，用量結算到帳號帳本與世界內用量，回覆交給呼叫端的判定；不合契約時拋出原因（判定附了錯誤物件就原樣拋出，否則拋 `ReplyRefused`，帶最後一份回覆原文）。格式修正的迴圈只在這裡：任務給了 `repair` 且建置開啟格式修正時，第一份回覆不合契約會接上原回覆（最多 `echoLimit` 字元）與修正說明重問一次，那次派送同樣確認預算與租約、計次、計費、留實錄；判定把失敗標成 `final`（不可修正）時不重問。決策實錄的寫入受工作期限約束；預設保存送出內容與回覆，任務標 `receiptOnly` 時只留收據（人物卡判讀）。目前承接世界裁定（有對象人物，另留操作證據；有格式修正）、接管後感受（#416：有對象人物；用推進回合選的模型、帳本分類為感受類；沒有格式修正；判定失敗時先確認租約、把失敗留在決策實錄再拋出）與全部製作工作：開局備料、AI 開局整理（含逐房配物）、補路建議、人物卡判讀、人物欄位補寫、場所初始化、開局關係整理。製作工作與世界裁定的帳本分類為裁定類。製作工作的格式修正（#419）：開局備料、AI 開局整理、補路建議、人物卡判讀、人物欄位補寫、開局關係整理都給了 `repair`，回送上限是各自的輸出 token 上限 × 4 字元；只有回覆格式與契約規則的失敗（第 2 類）會重問，回覆超過大小上限、套用到世界時的失敗、供應商錯誤、逾時都不重問；修正前預算已用完就不送第二次；到最後仍不合契約時拋出最後一份回覆的錯誤。人物卡判讀重問時模型看得到自己的原回覆，但兩次派送的實錄都只留收據。場所初始化的判定一律有效，沒有格式修正。NPC 自主決策（#417）：有對象人物；用推進回合選的模型、帳本分類為 NPC；判定有第三種結果「要求續答」（回想），接續的那一次回到迴圈開頭照同樣的順序派送；格式修正的重問內容由任務自己重組（`repair.next`），回送上限 16000 字元；格式修正與回想續答各最多一次，可以都發生（最多三次派送） |
-| `model-task-replies.ts` | 製作工作共用的判定（#418）：`judgeReply` 依序做大小上限、JSON 解析、驗證，不合契約時回報的原因是欄位診斷（沿用 `decision-field-error.ts`，以這次派送的 Key 遮罩），並附上 `SetupReplyError`（步驟：解析／驗證／套用；`fixable` 標出可以把原因回送給模型的第 2 類）。不可修正的失敗在判定結果標成 `final`；補寫後初始記憶超量（`CharacterTemplateValidationError`）不標，可以重問。`repairable` 替製作工作的任務內容加上格式修正（#419）：回送上限 = 輸出 token 上限 × 4 字元，修正說明是製作工作共用的一份。`zodFieldError` 把 schema 檢查的第一個問題轉成欄位診斷。`askDirectly` 給不經 module 的舊入口（`generateCharacterFields`、`assessCharacterCard`、`arrangeOpening`、`repairOpeningRoads`）使用，只剩量測腳本 `tooling/experiments/setup-reply-size/` 呼叫 |
+| `model-task.ts` | 模型任務 module（#411）：`modelTasks(wiring)` 回傳 `runModelTask`；handler 經 `OperationContext.modelTasks()` 取得，派送接線 `DispatchWiring` 的型別也宣告在這裡。每次派送前確認預算與租約、取得派送預留，送出時世界內用量加一並開始計費，用量結算到帳號帳本與世界內用量，回覆交給呼叫端的判定；不合契約時拋出原因（判定附了錯誤物件就原樣拋出，否則拋 `ReplyRefused`，帶最後一份回覆原文）。格式修正的迴圈只在這裡：任務給了 `repair` 且建置開啟格式修正時，第一份回覆不合契約會接上原回覆（最多 `echoLimit` 字元）與修正說明重問一次，那次派送同樣確認預算與租約、計次、計費、留實錄；判定把失敗標成 `final`（不可修正）時不重問。決策實錄的寫入受工作期限約束；預設保存送出內容與回覆，任務標 `receiptOnly` 時只留收據（人物卡判讀）。目前承接世界裁定（有對象人物，另留操作證據；有格式修正）、接管後感受（#416：有對象人物；用推進回合選的模型、帳本分類為感受類；沒有格式修正；判定失敗時先確認租約、把失敗留在決策實錄再拋出）與全部製作工作：開局備料、AI 開局整理（含逐房配物）、補路建議、人物卡判讀、人物欄位補寫、場所初始化、開局關係整理。製作工作與世界裁定的帳本分類為裁定類。製作工作的格式修正（#419）：開局備料、AI 開局整理、補路建議、人物卡判讀、人物欄位補寫、開局關係整理都給了 `repair`，回送上限是各自的輸出 token 上限 × 4 字元；只有回覆格式與契約規則的失敗（第 2 類）會重問，回覆超過大小上限、套用到世界時的失敗、供應商錯誤、逾時都不重問；修正前預算已用完就不送第二次；到最後仍不合契約時拋出最後一份回覆的錯誤。人物卡判讀重問時模型看得到自己的原回覆，但兩次派送的實錄都只留收據。場所初始化的判定一律有效，沒有格式修正。NPC 自主決策（#417）：有對象人物；用推進回合選的模型、帳本分類為 NPC；判定有第三種結果「要求續答」（回想），接續的那一次回到迴圈開頭照同樣的順序派送；格式修正的重問內容由任務自己重組（`repair.next`），回送上限 16000 字元；格式修正與回想續答各最多一次，可以都發生（最多三次派送） |
+| `model-task-replies.ts` | 製作工作共用的判定（#418）：`judgeReply` 依序做大小上限、JSON 解析、驗證，不合契約時回報的原因是欄位診斷（沿用 `decision-field-error.ts`，以這次派送的 Key 遮罩），並附上 `SetupReplyError`（步驟：解析／驗證／套用；`fixable` 標出可以把原因回送給模型的第 2 類）。不可修正的失敗在判定結果標成 `final`；補寫後初始記憶超量（`CharacterTemplateValidationError`）不標，可以重問。`repairable` 替製作工作的任務內容加上格式修正（#419）：回送上限 = 輸出 token 上限 × 4 字元，修正說明是製作工作共用的一份。`zodFieldError` 把 schema 檢查的第一個問題轉成欄位診斷。不經 module 的舊入口已移除（#420）；量測腳本改用 `tooling/verification/direct-model-entries.cjs` 的 `askOnce` |
 | `setup-work-checks.ts` | 製作工作的檢查分三類（#418）。第 1 類（使用者輸入與世界前提）：`resourcesBlock`、`arrangementBlock` 在 handler 受理前回應，不派送、不佔用操作身分。第 2 類（回覆格式與契約規則）與套用失敗：`setupFailure` 把 `SetupReplyError` 組成「〈工作〉的回覆〈步驟〉失敗：〈原因〉〈保留說明〉」。第 3 類（其餘）：各工作固定的一句。場所初始化的檢查仍在 `city-initialization.ts` 內，沒有分類 |
-| `model-transport.ts` | 模型傳輸 interface `ModelTransport`：收服務設定、訊息與回覆契約，回傳回覆文字與用量；請求實際送出時通知一次（`onSent`），得知用量時通知一次（`onUsage`）。正式的 adapter 是 `streamingTransport`（包 `requestModel`） |
+| `model-transport.ts` | 模型傳輸 interface `ModelTransport`：收服務設定、訊息與回覆契約，回傳回覆文字與用量；請求實際送出時通知一次（`onSent`），得知用量時通知一次（`onUsage`）。正式的 adapter 是 `streamingTransport`（包 `requestModel`）。只被 `model-task.ts` 使用 |
 | `scripted-model.ts` | 模型傳輸 interface 的測試用 adapter（腳本模型）：腳本看到任務名稱、訊息、契約等（不含 Key），回傳回覆與用量；不經 `fetch`。正式程式沒有任何地方 import 它 |
 | `model-adapter.ts` | 唯一的 LLM HTTP transport（OpenAI、OpenRouter、DeepSeek、Gemini、Anthropic）、請求本文與 observer 事件；收完串流後沿用原本的解析與驗證 |
 | `model-stream.ts` | 串流接收：首段回應與閒置兩段等待（以 `AbortSignal.timeout` 計時）、`ModelResponseTimeout` 與串流中斷的錯誤訊息、晚到回覆的證據 |
@@ -143,14 +144,14 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `playbook.ts` | NPC 共用原則的 prompt 文字 |
 | `action-checks.ts` | 檢定系統選擇與 d100 實作 |
 | `d20.ts` | D20 擲骰、判定，以及共用的 `Resolution` 型別 |
-| `adjudication.ts` | 天上意志的模型任務：組輸入、交給模型任務 module 的任務內容 `adjudicationTask`（訊息、輸出上限、純格式判定、格式修正的回送上限 48000 字元與修正說明）、失敗收據。`requestAdjudication` 是直接呼叫模型傳輸的舊入口，只剩測試與診斷工具使用 |
+| `adjudication.ts` | 天上意志的模型任務：組輸入、交給模型任務 module 的任務內容 `adjudicationTask`（訊息、輸出上限、純格式判定、格式修正的回送上限 48000 字元與修正說明）、失敗收據。不經 module 的 `requestAdjudication` 已搬到 `tooling/verification/direct-model-entries.cjs`（#420） |
 | `adjudication-contract.ts` | 裁定候選的 schema、規則文字、純驗證 parser |
 | `adjudication-limits.ts` | 裁定與世界物件的上限常數 |
 | `world-effects.ts` | 效果執行引擎：在副本上驗證、擲骰、提交、產生行動回饋 |
 | `world-formation.ts`、`world-formation-contract.ts` | 執行期物件的切分、轉換、分離效果（與建立世界無關） |
 | `natural-changes.ts` | 延遲後自動發生的狀態變化 |
 | `round-time-policy.ts` | 回合時間預算常數（含模型首段與閒置時限）與 AbortSignal 工具 |
-| `host-runtime.ts` | 主持執行層（#338）：`runOperation` 受理一次操作（重送回放、租約、候選世界、條件提交、失敗回復、已付用量保留、操作證據與決策追溯收尾）；`dispatchModel` 是派送模型的共同接線（模型任務 module 也經它取得帳號帳本與決策實錄的接線）；另有操作 journal 的型別與裁切、`journalView`，以及不經 HTTP 的入口 `acceptOperation`。不知道任何一項操作的內容 |
+| `host-runtime.ts` | 主持執行層（#338）：`runOperation` 受理一次操作（重送回放、租約、候選世界、條件提交、失敗回復、已付用量保留、操作證據與決策追溯收尾）；派送模型的共同接線（帳號帳本的預留與結算、決策實錄與操作證據的 observer、工作期限）在這裡組好，只交給模型任務 module，handler 經 `OperationContext.modelTasks()` 派送；另有操作 journal 的型別與裁切、`journalView`，以及不經 HTTP 的入口 `acceptOperation`。不知道任何一項操作的內容 |
 | `host-operations.ts` | 各項操作的 handler 表 `hostOperations`：受理前各時點的檢查與取得租約後的 `run`（推進、介入、直接控制、設定類、需要派送模型的準備工作）。`runHostOperation`、`acceptHostOperation` 是帶上這張表的入口 |
 | `acceptance-scene.ts` | 最小驗收場景的進出（原世界 gzip 備份）與給 client 的投影 `worldForClient` |
 | `entry-rules.ts` | 進出規則的型別與常數，沒有邏輯 |
@@ -255,7 +256,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `city-creation.ts` | `prepareCity`：把開局配置與來源轉成預覽與世界 |
 | `city-finalization.ts` | 疊在場景範本上的額外房間、物件、連接與步行時間 |
 | `daily-place-context.ts` | 自訂場所住戶／主人／工作者的日常資格，以及入口到房間的許可與通路 |
-| `opening-resources.ts` | 第 0 回合天上意志備料契約、完整綁定驗證、有限供應與陳設使用權；經 world operation 計費及保存。`openingResourcesTask` 是交給模型任務 module 的任務內容；`suggestOpeningResources`、`prepareOpeningResources` 是直接呼叫模型傳輸的舊入口，只剩測試與量測腳本使用 |
+| `opening-resources.ts` | 第 0 回合天上意志備料契約、完整綁定驗證、有限供應與陳設使用權；經 world operation 計費及保存。`openingResourcesTask` 是交給模型任務 module 的任務內容；不經 module 的 `suggestOpeningResources`、`prepareOpeningResources` 已搬到 `tooling/verification/direct-model-entries.cjs`（#420） |
 | `opening-resource-knowledge.ts` | 僅投射本人開局知道的物資位置與許可，不揭露遠端即時庫存 |
 | `city-access.ts` | 進入許可的建立與執行期查詢（`entryPermission`） |
 | `city-initialization.ts` | 用模型產生 finalization |
@@ -420,6 +421,7 @@ NPC 決策契約只接受 `npc-decision.v3`，沒有 v1／v2 的相容分支。�
 
 - **`host-runtime.ts` 與 `host-operations.ts` 的分工**：前者是協定（不認識任何操作），後者是各操作的規則。`OperationHandler` 的檢查時點順序是對外行為（決定先回哪個錯誤），調整前先看該型別的註解。
 - **`lib/scripted-model.ts` 放在 `lib/` 但只給測試用**：放這裡是因為 `tests/run-activities.mjs` 只轉譯 `lib/` 頂層的檔案。world route 的第二個參數只能由伺服器端程式帶入，JSON 請求選不到。
+- **`tooling/verification/direct-model-entries.cjs` 不是正式路徑**：不經模型任務 module、直接呼叫 `requestModel` 的 `aiDecision`、`requestAdjudication`、`prepareOpeningResources`、`askOnce`，給直接驗證任務內容與請求本文的既有測試，以及 `tooling/` 的量測、診斷腳本用（#420 從 `lib/` 搬出）。沒有預算、租約、計次與格式修正；`lib/`、`app/`、`components/` 不得引用。
 - **`lib/models.ts` 不是資料模型**，是 NPC 的 LLM 決策流程。核心型別在 `lib/world.ts`。
 - **沒有 `lib/d100.ts`**。d100 在 `lib/action-checks.ts`；但 d100 結果用的 `Resolution` 型別定義在 `lib/d20.ts`。
 - **`world.ts` 的 `perception()` 與 `lib/perception.ts` 不同**：前者組 NPC 視角，後者是感官引擎。
@@ -434,7 +436,7 @@ NPC 決策契約只接受 `npc-decision.v3`，沒有 v1／v2 的相容分支。�
 - **`lib/world-response.ts` 是瀏覽器端程式**；`model-settings.ts` 是純邏輯，`model-settings-store.ts` 才做 I/O。
 - **`entry-rules.ts` 只有型別**，實際的許可判斷在 `city-access.ts`。
 - **同名的 lib 與元件**：`decision-traces`、`operation-evidence`、`acceptance-scene`、`character-attributes` 在 `lib/` 與 `components/` 各有一個。
-- **re-export 會讓搜尋找到轉手處**：`activities.ts`、`world-effects.ts`、`models.ts`、`routine-rules.ts` 都轉出別的檔案的符號，找定義時要追到原檔。
+- **re-export 會讓搜尋找到轉手處**：`activities.ts`（`activityDurations`、`canResumeActivity`）、`world-effects.ts`（`scheduleCompletionMinutes`）、`routine-rules.ts`（`routineCandidateSchema`）、`model-adapter.ts`（`ModelResponseTimeout`）轉出別的檔案的符號，找定義時要追到原檔。沒人經轉手處取用的 re-export 已在 #420 清掉。
 - **循環 import 很多**（例如 `world` ↔ `world-effects`、`memory` ↔ `cognition`）。`memory-limits.ts`、`mental-history.ts` 這類單一 export 的小檔就是為了避開循環而拆出來的。
 - **`playerAccount()` 不是純讀取**，每次呼叫都會做初始化與回補。`listWorldSaves` 也有寫入的副作用。
 - **用量有兩本帳**：世界內的 `world.aiUsage` 與帳號的 `player_accounts`。預算以帳號帳本為準；`world.playerBudget`、`world.modelPrices` 是舊的鏡像。

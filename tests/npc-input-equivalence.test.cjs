@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Controlled transport at the real decision boundary. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const load=name=>require(path.join(process.env.QUIET_HOURS_TEST_BUILD,`${name}.cjs`));
-const {seedWorld}=load('world'),{aiDecision}=load('models');
+const {seedWorld}=load('world'),{aiDecision}=require('../tooling/verification/direct-model-entries.cjs')(load);
 const {decision}=require('./pursuit-selection-fixture.cjs');
 const fixturePath=path.join(__dirname,'fixtures/npc-input-before-235.json.gz');
 const fieldRule='最終決策的每一層都只輸出本次 schema 定義的欄名，拼寫須完全相同。未定義的欄位一律省略，即使值是 null 也要省略整個鍵。';

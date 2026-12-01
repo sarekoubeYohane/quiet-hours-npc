@@ -1,4 +1,4 @@
-// 單回合試驗：同一份輸入，分別用現行 prompt 與草稿打真實模型，回覆經正式的 aiDecision 驗證。
+// 單回合試驗：同一份輸入，分別用現行 prompt 與草稿打真實模型，回覆經正式的 npcDecisionTask 判定驗證（tooling/verification/direct-model-entries.cjs 的 aiDecision）。
 // 只測每位人物的第一個決定，不推進世界。用法見同資料夾的 README.md。
 import { mkdtemp, readFile, writeFile, appendFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ for (const file of (await readdir(join(repo, 'lib'))).filter(file => file.endsWi
 }
 await writeFile(join(build, 'cloudflare-workers.cjs'), 'exports.env={APP_ENV:"local"};');
 const load = createRequire(join(build, 'index.cjs'));
-const { seedWorld } = load('./world.cjs'), { aiDecision } = load('./models.cjs'), { prepareCity } = load('./city-creation.cjs');
+const { seedWorld } = load('./world.cjs'), { aiDecision } = load(join(repo, 'tooling/verification/direct-model-entries.cjs'))(name => load('./' + name + '.cjs')), { prepareCity } = load('./city-creation.cjs');
 const examples = load('./example-content.cjs');
 const { assemble, draftPath } = createRequire(import.meta.url)('./assemble.cjs');
 

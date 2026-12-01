@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const load = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, name + '.cjs'));
+const { askOnce, suggestOpeningResources } = require('../../verification/direct-model-entries.cjs')(load);
 
 const dry = process.env.TRIAL_DRY === '1';
 const provider = process.env.TRIAL_PROVIDER || 'openai';
@@ -73,19 +74,19 @@ test('setup reply size trial', { timeout: 2 * 60 * 60 * 1000 }, async () => {
       const card = cards[run % cards.length];
       const input = load('character-generation').readCharacterGeneration({ description: `${card.fields.name}：${String(card.fields.personality ?? '').slice(0, 80)}`, fields: fieldsOf(card, ['name']), purpose: 'character-card' });
       if (!input) throw new Error('人物補寫輸入不合規定');
-      return load('character-generation').generateCharacterFields(input, service, options('人物欄位補寫'));
+      return askOnce(load('character-generation').characterGenerationTask(input), service, options('人物欄位補寫'));
     },
     // 人物卡判讀：完整的範例人物卡文字，全部標為使用者來源。
     'card-assessment': async run => {
       const card = cards[run % cards.length], fields = fieldsOf(card);
       const provenance = Object.fromEntries(characterTemplateFieldNames.map(field => [field, { kind: fields[field] ? 'user' : 'empty', materiallyEdited: false }]));
-      return load('character-formation').assessCharacterCard({ id: 'trial-draft', version: 1, concept: String(card.fields.name), fields, provenance }, service, options('人物卡判讀'));
+      return askOnce(load('character-formation').cardAssessmentTask({ id: 'trial-draft', version: 1, concept: String(card.fields.name), fields, provenance }), service, options('人物卡判讀'));
     },
-    'opening-arrangement': async () => load('opening-arrangement-model').arrangeOpening(openingDraft(), service, options('AI 開局整理')),
+    'opening-arrangement': async () => askOnce(load('opening-arrangement-model').openingArrangementTask(openingDraft(), {}), service, options('AI 開局整理')),
     // 逐房配物加上建議道路，是開局整理輸出最長的情況。
-    'opening-arrangement-rooms': async () => load('opening-arrangement-model').arrangeOpening(openingDraft(), service, options('AI 開局整理（逐房配物＋道路）'), { supplyRooms: true, recommendRoads: true }),
-    'opening-road-repair': async () => load('opening-road-repair').repairOpeningRoads(city(), service, options('補路建議')),
-    'opening-resources': async () => load('opening-resources').suggestOpeningResources(await openingWorld(), resourceRequest, service, options('開局備料')),
+    'opening-arrangement-rooms': async () => askOnce(load('opening-arrangement-model').openingArrangementTask(openingDraft(), { supplyRooms: true, recommendRoads: true }), service, options('AI 開局整理（逐房配物＋道路）')),
+    'opening-road-repair': async () => askOnce(load('opening-road-repair').openingRoadRepairTask(city()), service, options('補路建議')),
+    'opening-resources': async () => suggestOpeningResources(await openingWorld(), resourceRequest, service, options('開局備料')),
   };
   const selected = Object.keys(tasks).filter(name => !only.length || only.includes(name));
   if (!selected.length) throw new Error('TRIAL_TASKS 沒有對到任何工作；可用：' + Object.keys(tasks).join(', '));

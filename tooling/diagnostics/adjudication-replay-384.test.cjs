@@ -28,7 +28,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const load = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, name + '.cjs'));
-const { requestAdjudication } = load('adjudication');
+const { requestAdjudication } = require('../verification/direct-model-entries.cjs')(load);
 const { adjudicationRules, effectRules, parseAdjudicationCandidate, routineCandidateSchema } = load('adjudication-contract');
 
 const dry = process.env.REPLAY_DRY === '1', inputs = process.env.REPLAY_INPUTS, out = process.env.REPLAY_DIR;
