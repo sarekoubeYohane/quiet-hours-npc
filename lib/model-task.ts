@@ -20,6 +20,8 @@ export type ReplyVerdict<T> = { valid: true; value: T } | {
   valid: false; followUp: () => ModelTaskContent<T>;
 } | {
   valid: false; reason: string;
+  /** 不可修正的失敗：就算任務給了 `repair` 也不重問（例如回覆超過大小上限）。 */
+  final?: boolean;
   /** 要原樣拋出的錯誤（保留錯誤類別）；沒給就以 `reason` 拋出。 */
   error?: Error;
   /** 要留在決策實錄的失敗紀錄；有給時先確認租約、留下紀錄，再重問或拋出。 */
@@ -131,8 +133,8 @@ export function modelTasks(ctx: OperationContext, roundUsage?: () => AIUsage) {
       if (verdict.valid) { await verifyLease(); return verdict.value; }
       // 要求續答：接續的那一次回到迴圈開頭，照同樣的順序確認預算、租約與派送預留。
       if ('followUp' in verdict) { const followUp = verdict.followUp; next = () => followUp(); continue; }
-      // 可修正的失敗只重問一次；其餘照舊拋出（判定附了錯誤物件就原樣拋出）。
-      const repair = repaired || !formatRepairEnabled() ? undefined : sending.repair;
+      // 可修正的失敗只重問一次；判定標明不可修正的與其餘照舊拋出（判定附了錯誤物件就原樣拋出）。
+      const repair = repaired || verdict.final || !formatRepairEnabled() ? undefined : sending.repair;
       // 重問前先確認租約：租約已失效時不留下修正的紀錄。留不成失敗紀錄時，仍照原本的判定失敗處理。
       if (verdict.failure || repair) await verifyLease();
       if (verdict.failure) { try { await dispatch.observer?.(verdict.failure); } catch { /* evidence only */ } }

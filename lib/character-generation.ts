@@ -2,7 +2,7 @@ import { CharacterTemplateValidationError, initialMemoryCapacityError, character
 import { requestModel, type ModelService } from './model-adapter';
 import type { ModelTaskContent } from './model-task';
 import { DecisionFieldError } from './decision-field-error';
-import { askDirectly, judgeReply } from './model-task-replies';
+import { askDirectly, judgeReply, repairable } from './model-task-replies';
 
 export function readCharacterGeneration(value: unknown) {
   if (!value || typeof value !== 'object' || !('description' in value) || !('fields' in value)) return;
@@ -23,7 +23,7 @@ export function characterGenerationTask(input: Generation, key = ''): ModelTaskC
   const blank = fieldNames.filter(field => input.fields[field] === '');
   const filled = Object.fromEntries(fieldNames.filter(field => input.fields[field] !== '').map(field => [field, input.fields[field]]));
   const properties = Object.fromEntries(blank.map(field => [field, { type: 'string', description: characterTemplateFields[field].label }]));
-  return { messages: [
+  return repairable({ messages: [
     { role: 'system', content: '你協助玩家準備可編輯的人物範本。依描述及已填設定，只提議可填欄位。已填設定優先，即使很短或是「沒有」也不得重寫、擴寫或否定。保留描述中明示的事實；僅在沒有指定時補充相容內容。請回傳 JSON 物件，每個鍵對應一個可填欄位；明確寫無可用「沒有」，若仍應留空則回傳空字串。' },
     { role: 'user', content: JSON.stringify({ description: input.description, filled, blank }) },
   ], contract: { type: 'object', properties, required: blank, additionalProperties: false }, maxOutputTokens: 4096, judge: judgeReply({ limit: 32000, key }, parsed => {
@@ -43,7 +43,7 @@ export function characterGenerationTask(input: Generation, key = ''): ModelTaskC
   const memoryError = initialMemoryCapacityError(result.initialMemories);
   if (memoryError) throw new CharacterTemplateValidationError(memoryError);
   return result;
-  }) };
+  }) });
 }
 
 /** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */

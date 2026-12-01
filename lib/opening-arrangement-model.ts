@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {requestModel,type ModelService} from './model-adapter';
 import type {ModelTaskContent} from './model-task';
 import {DecisionFieldError} from './decision-field-error';
-import {askDirectly,judgeReply,zodFieldError} from './model-task-replies';
+import {askDirectly,judgeReply,repairable,zodFieldError} from './model-task-replies';
 import {cityDraftSchema} from './city-creation';
 import {pairKey} from './city-finalization';
 import type {OpeningDraft} from './opening-drafts';
@@ -49,7 +49,7 @@ export function openingArrangementTask(draft:OpeningDraft,work:ArrangementWork={
  const messages=arrangementMessages(draft,work),issue=openingArrangementInputIssue(draft,work,messages);
  if(issue)throw Error(issue);
  const outputSchema=work.supplyRooms?object({...schema.properties,checkedRooms:array(object({placeId:text,roomId:text}),320)}):schema;
- return {messages,contract:outputSchema,maxOutputTokens:8192,judge:judgeReply({limit:100000,key},(candidate):ArrangementProposal=>{
+ return repairable({messages,contract:outputSchema,maxOutputTokens:8192,judge:judgeReply({limit:100000,key},(candidate):ArrangementProposal=>{
  const suggestion=roomReplySchema.parse(candidate);
  if(work.supplyRooms===false)for(const space of suggestion.finalization.spaces)space.objects=[];
  if(work.recommendRoads===false)suggestion.finalization.walks=[];
@@ -57,7 +57,7 @@ export function openingArrangementTask(draft:OpeningDraft,work:ArrangementWork={
  if(!work.supplyRooms)return {city};
  const roomItems=reviewRoomItems(draft,city,(suggestion.checkedRooms??[]));
  return {city,roomItems};
- })};
+ })});
 }
 /** 不經模型任務 module、直接呼叫模型傳輸的舊入口；只剩量測腳本使用（#411 第 5 段收尾）。 */
 export const arrangeOpening=(draft:OpeningDraft,service:ModelService,options:Parameters<typeof requestModel>[3],work:ArrangementWork={})=>askDirectly(openingArrangementTask(draft,work),service,options);

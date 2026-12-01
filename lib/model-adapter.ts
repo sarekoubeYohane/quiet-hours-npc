@@ -44,7 +44,7 @@ function deepseekReasoningEffort(): 'low' | 'high' | 'max' | undefined {
 }
 const deepseekReasoningTokens = 4096;
 // Also injected at build time. '1' lets a candidate that fails format validation get one repair
-// turn (NPC decision and world adjudication); absent or any other value keeps the original
+// turn (NPC decision, world adjudication and setup work); absent or any other value keeps the original
 // contract: an invalid candidate fails the round after a single dispatch.
 declare const __FORMAT_REPAIR__: string | undefined;
 export function formatRepairEnabled(): boolean {
