@@ -76,7 +76,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 誰可以呼叫模型傳輸 | 應用程式與領域程式中只有 `lib/model-task.ts`。`tests/model-transport-boundary.test.mjs` 掃 `lib/`、`app/`、`components/` 的原始碼守住這條規則（#420，見 #338）；回想服務的 embedding／向量索引與模型設定頁讀供應商模型清單不是模型任務，不在規則內 |
 | 新增一項模型任務，或把既有派送點改走模型任務 module | `lib/model-task.ts` 的 `modelTasks`；呼叫端只給任務名稱、訊息、回覆契約、輸出 token 上限與對回覆的判定。製作工作的內容寫成 `xxxTask(...)`（例：`openingResourcesTask`、`characterGenerationTask`），回覆的檢查寫進 `lib/model-task-replies.ts` 的 `judgeReply`：以 `DecisionFieldError` 或 zod 的錯誤回報「哪個欄位、收到什麼、預期什麼」。使用者輸入與世界前提的檢查不放在 `xxxTask` 裡，放在 handler 受理前（`lib/setup-work-checks.ts`）。有對象人物的任務另給 `actor`、`label` 與派送預留的 key；要有格式修正就給 `repair`（回送上限與修正說明）；製作工作用 `lib/model-task-replies.ts` 的 `repairable(...)` 包住任務內容，回送上限由輸出 token 上限 × 4 算出，不另外寫數字；不可修正的失敗由判定標成 `final`，module 就不重問；不是用世界的裁定模型、帳本分類不是裁定類的任務另給 `service` 與 `kind`；判定失敗要留在決策實錄的，在判定結果附 `failure`；回覆要求續答時，判定回報 `followUp`（接續的內容），module 會照同樣的順序再派送一次。內容要等讀到 Key 才組得出來的任務用 `build`。目前全部製作工作（#413、#414）、世界裁定（#415，內容在 `lib/adjudication.ts` 的 `adjudicationTask`）、接管後感受（#416，內容在 `lib/controlled-feelings.ts` 的 `controlledFeelingsTask`）與 NPC 自主決策（#417，內容在 `lib/models.ts` 的 `npcDecisionTask`）都經它派送 |
 | 測試裡安排「這項模型任務回覆什麼」 | `lib/scripted-model.ts` 的 `scriptedModel`，經 world route `POST` 的第二個參數 `{ modelTransport }` 帶入；範例見 `tests/model-task-opening-resources-api.test.cjs`、`tests/model-task-setup-work-api.test.cjs`（後者示範經草稿 route 建立待恢復紀錄，再經 world route 帶腳本模型）、`tests/model-task-setup-work-checks-api.test.cjs`（製作工作的派送前檢查與失敗訊息）、`tests/model-task-setup-work-repair-api.test.cjs`（製作工作的格式修正）、`tests/model-task-adjudication-api.test.cjs`（推進回合的世界裁定）、`tests/model-task-npc-decision-api.test.cjs`（NPC 自主決策的格式修正與回想續答；回想服務的 embedding 仍替換 `fetch`）。帶了腳本模型時，那次請求的所有模型任務都由腳本回覆，腳本以 `dispatch.task`（`npc`、`adjudication`、`feelings` 或製作工作名稱）分辨 |
-| 決策追溯與操作證據 | `lib/decision-traces.ts`、`lib/decision-trace-capture.ts`、`lib/operation-evidence.ts` |
+| 決策追溯與操作證據 | `lib/decision-traces.ts`、`lib/decision-trace-capture.ts`、`lib/decision-trace-omission.ts`、`lib/operation-evidence.ts` |
 | 觀察頁介面 | `components/world-app.tsx`；人物狀態卡在 `components/character-status-board.tsx`，回合紀錄在 `components/round-log.tsx` 與 `lib/observation-log.ts` |
 | 開局人物卡 | `components/opening-character-cards.tsx` 提供選人、頭像與能力／身體需求比較。 |
 | 開局起點的來源與採納 | `lib/opening-starts.ts` 按人物及場所實例保留玩家選定的場所、房間；`lib/opening-authoring.ts` 標記自動預填。 |
@@ -155,8 +155,9 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `host-operations.ts` | 各項操作的 handler 表 `hostOperations`：受理前各時點的檢查與取得租約後的 `run`（推進、介入、直接控制、設定類、需要派送模型的準備工作）。`runHostOperation`、`acceptHostOperation` 是帶上這張表的入口 |
 | `acceptance-scene.ts` | 最小驗收場景的進出（原世界 gzip 備份）與給 client 的投影 `worldForClient` |
 | `entry-rules.ts` | 進出規則的型別與常數，沒有邏輯 |
-| `decision-traces.ts` | 私密決策追溯的 D1 存取 |
-| `decision-trace-capture.ts` | 記憶體內的 trace builder。沒有對象人物的派送預設只留收據（不存送出內容與回覆）；經模型任務 module 派送的才保存內容，人物卡判讀例外（只留收據） |
+| `decision-traces.ts` | 私有決策實錄的 D1 存取；單筆超限仍放不下時的骨架（`omitDecisionTraceContent`、`skeletonStep`） |
+| `decision-trace-omission.ts` | 私有決策實錄超過單筆上限時依序省略的三層、骨架代碼與給分析頁的中文說明（#382）；不引用伺服器端模組，分析頁也用它 |
+| `decision-trace-capture.ts` | 記憶體內的 trace builder。沒有對象人物的派送預設只留收據（不存送出內容與回覆）；經模型任務 module 派送的才保存內容，人物卡判讀例外（只留收據）。每個保存點量測大小，超過單筆上限就依 `decision-trace-omission.ts` 逐層省略，仍超限才轉骨架（#382） |
 | `operation-evidence.ts` | 給觀察者的操作證據，64 KiB allowlist |
 | `diagnostic-redaction.ts` | 診斷文字中的秘密遮罩 |
 | `observation-log.ts` | 觀察頁回合紀錄的純投影：把事件、檢定與感知擲骰、精神電量與需求歷史整理成依時間分組的紀錄；只讀，不進 NPC 輸入 |
