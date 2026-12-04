@@ -65,11 +65,15 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
   const placed = new Map(regions.map(region => [region.id, placeRoomObjects(floor.get(region.id)!, occupants.get(region.id)!.length, presentation, region.id)]));
 
   const links = roomLinks(world, regions);
+  const origins = new Map(regions.flatMap(region => {
+    const origin = presentation.room(region.id)?.origin;
+    return origin ? [[region.id, origin] as const] : [];
+  }));
   const rooms = arrangeRooms(regions.map(region => {
     const art = presentation.room(region.id);
-    return { id: region.id, name: region.name, x: 0, y: 0, w: defaultRoom.w, h: placed.get(region.id)!.h,
+    return { id: region.id, name: region.name, x: 0, y: 0, w: (art?.size ?? defaultRoom).w, h: placed.get(region.id)!.h,
       ...(art?.floor ? { floor: art.floor } : {}), ...(art?.wall ? { wall: art.wall } : {}) };
-  }), links);
+  }), links, origins);
 
   const objects = rooms.flatMap(room => placed.get(room.id)!.objects.map(item => ({ ...item, roomId: room.id, x: room.x + item.x, y: room.y + item.y })));
   // 人物站剩下的空格；家具佔用的每一格都不站人（多格的家具也一樣）。
@@ -89,17 +93,18 @@ const footprintCells = (rect: Rect): Cell[] => Array.from({ length: rect.w * rec
 // 範本指定了格子、而且還在原房間的物件先放到指定的格子；其餘依世界內的保存順序（也就是產生的先後）放進空格，
 // 所以執行中新產生的物件排在最後，不會把原有的物件擠到別格。放不下、或剩下的空格不夠人物站時，房間加高一列重排。
 export function placeRoomObjects(ids: string[], people: number, presentation: PlacePresentation, regionId: string) {
+  const size = presentation.room(regionId)?.size ?? defaultRoom;
   const items = ids.map(id => {
     const spec = presentation.object(id), art = objectArt(spec?.art);
     return {
-      id, w: Math.min(art?.footprint.w ?? 1, defaultRoom.w), h: art?.footprint.h ?? 1, blocking: art?.blocking ?? false,
+      id, w: Math.min(art?.footprint.w ?? 1, size.w), h: art?.footprint.h ?? 1, blocking: art?.blocking ?? false,
       ...(art ? { art: art.code } : {}), ...(art && spec?.flipped ? { flipped: true } : {}),
     };
   });
   const fixed = (id: string) => { const spec = presentation.object(id); return spec?.regionId === regionId ? spec.cell : undefined; };
   const area = items.reduce((sum, item) => sum + item.w * item.h, 0);
-  for (let h = Math.max(defaultRoom.h, Math.ceil((people + area) / defaultRoom.w)); ; h++) {
-    const room = { x: 0, y: 0, w: defaultRoom.w, h }, taken = new Set<string>(), at = new Map<string, Cell>();
+  for (let h = Math.max(size.h, Math.ceil((people + area) / size.w)); ; h++) {
+    const room = { x: 0, y: 0, w: size.w, h }, taken = new Set<string>(), at = new Map<string, Cell>();
     const fits = (item: { w: number; h: number }, cell: Cell) => cell.x >= 0 && cell.y >= 0 && cell.x + item.w <= room.w && cell.y + item.h <= room.h
       && footprintCells({ ...cell, w: item.w, h: item.h }).every(part => !taken.has(key(part)));
     const put = (item: typeof items[number], cell: Cell) => { at.set(item.id, cell); for (const part of footprintCells({ ...cell, w: item.w, h: item.h })) taken.add(key(part)); };

@@ -51,7 +51,7 @@ export type SceneViewSource = {
   id: string; shared: boolean; objects: { id: string; roomId: string }[]; presentation?: TemplatePresentation;
 };
 export type PlacePresentation = {
-  room: (regionId: string) => { floor?: string; wall?: string } | undefined;
+  room: (regionId: string) => NonNullable<TemplatePresentation['rooms']>[string] | undefined;
   object: (objectId: string) => { art?: string; regionId?: string; cell?: { x: number; y: number }; flipped?: boolean } | undefined;
 };
 
