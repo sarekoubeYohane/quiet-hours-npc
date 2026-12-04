@@ -378,6 +378,30 @@ test('an automatic room keeps its door to a custom-sized room when only its neig
   assert.deepEqual(placeLayout(world, place, [template]), layout);
 });
 
+test('registered runtime kinds use the catalogue image and footprint, including split portions', async t => {
+  const { world, place, roomId } = await apartmentWorld();
+  const kind = 'fixture-kind';
+  // 只在這個測試程序的素材清單登記，使用現成的兩格圖驗證佔格。
+  manifest.byKind[kind] = 'desk';
+  t.after(() => { delete manifest.byKind[kind]; });
+  const region = roomId('studio');
+  const make = (id, type, source) => item(id, id, region, {
+    kind, source, formation: { operation: type, at: 0, inputs: [source] },
+  });
+  world.objects.push(make('made', 'materialize', 'supply'), make('portion', 'separate', 'made'),
+    { ...make('unknown', 'materialize', 'supply'), kind: 'unknown-kind' },
+    item('opening-object', '額外家具', region, { kind }));
+  const layout = load('place-layout').placeLayout(world, place);
+  const byId = id => layout.objects.find(object => object.id === id);
+  for (const id of ['made', 'portion']) {
+    const { art, w, h, blocking } = byId(id);
+    assert.deepEqual([art, w, h, blocking], ['desk', 2, 1, true]);
+  }
+  assert.notDeepEqual(at(byId('made')), at(byId('portion')));
+  assert.equal(byId('unknown').art, undefined);
+  assert.equal(byId('opening-object').art, undefined);
+});
+
 test('changing only a scene layout produces the same opening arrangement model messages', () => {
   const task = load('opening-arrangement-model').openingArrangementTask;
   const apartment = load('built-in-scenes').builtInSceneTemplates[0];
