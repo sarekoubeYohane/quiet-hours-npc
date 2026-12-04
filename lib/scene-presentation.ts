@@ -9,7 +9,7 @@ export const maxRoomSide = 32;
 const side = z.number().int().min(2).max(maxRoomSide);
 const originAxis = z.number().int().min(0).max(maxRoomOrigin);
 const roomArt = z.object({
-  floor: z.string().optional(), wall: z.string().optional(),
+  floor: z.string().optional(), wall: z.string().optional(), outdoor: z.boolean().optional(),
   size: z.object({ w: side, h: side }).strict().optional(),
   origin: z.object({ x: originAxis, y: originAxis }).strict().optional(),
 }).strict();

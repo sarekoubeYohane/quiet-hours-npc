@@ -209,6 +209,18 @@ test('rejected and failed edits preserve the saved template and its account scop
   }
 });
 
+test('戶外呈現可隨範本另存、重讀並切回室內', async () => {
+  const id = crypto.randomUUID();
+  const draft = { id, version: 0, name: '河岸草地', note: '', rooms: [{ id: 'bank', name: '河岸' }], objects: [], connections: [],
+    presentation: { rooms: { bank: { outdoor: true } } } };
+  assert.equal((await send('POST', draft)).status, 201);
+  const read = async () => (await (await send('GET')).json()).templates.find(template => template.id === id);
+  assert.equal((await read()).presentation.rooms.bank.outdoor, true);
+  const indoor = await send('POST', { ...draft, version: 1, presentation: { rooms: { bank: {} } } });
+  assert.equal(indoor.status, 200);
+  assert.equal((await read()).presentation.rooms.bank.outdoor, undefined);
+});
+
 test('authors can save optional room art and object cells; invalid placements identify the furniture', async () => {
   const id = crypto.randomUUID();
   const draft = { id, version: 0, name: '有擺設的房間', note: '', rooms: [{ id: 'room', name: '書房' }],
