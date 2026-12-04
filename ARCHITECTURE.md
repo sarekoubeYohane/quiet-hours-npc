@@ -66,7 +66,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 建立新世界 | `lib/city-creation.ts` 的 `prepareCity`、`lib/opening-drafts.ts` 的 `confirmOpening` |
 | 人物卡與數值形成 | `lib/character-formation.ts`、`lib/character-cards.ts` |
 | 內建範例（範例人物卡、範例場景） | `lib/example-content.ts`；經 `listCharacterCards` 與 `sharedSceneTemplates` 出現在人物庫、場景庫與開局 |
-| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，包括公寓套房、家庭住宅、便利商店、餐館、辦公室與公園（#444–#447）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（保存驗證與物件原則，含尚未補齊範本的例外清單） |
+| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，包括公寓套房、家庭住宅、便利商店、餐館、辦公室與公園（#444–#447）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（所有十個內建範本的保存驗證與物件原則） |
 | 存檔的另存與刪除 | `lib/save-management.ts`；存檔身分與綁定在 `lib/world-saves.ts` |
 | 預算、用量、費用 | `lib/player-account-budget.ts`（帳號帳本）、`lib/usage-recovery.ts`、`lib/costs.ts` |
 | 模型 Key 與模型設定 | `lib/model-keys.ts`、`lib/model-settings-store.ts` |
@@ -251,7 +251,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `character-generation.ts` | 用模型補空白欄位 |
 | `character-formation.ts` | 草稿轉數值：判讀加成、擲骰 |
 | `character-cards.ts` | 完成人物卡型別（v2 五屬性）與配點驗證；`shared: true` 表示內建範例卡 |
-| `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個場景範本；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
+| `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個第 2 版場景範本（分別有 5、6、9 件陳設；住處限住戶、咖啡館公開且儲藏室限員工）；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
 | `character-card-world.ts` | 把人物卡套到世界的 `Character` |
 | `character-attributes.ts` | 舊制四屬性（v1，1 到 5 級） |
 | `character-assets.ts` | 角色素材路徑，來源是 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId)` 先用世界角色 ID 查，再用人物卡 ID（`profileSource.id`）查，範例卡再經 `exampleCardAssetKeys` 對回 `cass`／`vera`／`kris`／`owner`；`PixelSprite` 與人物檔案都走這裡，都沒有就顯示人物顏色與名字首字 |

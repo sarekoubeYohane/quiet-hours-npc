@@ -33,7 +33,9 @@ const settle = async check => { for (let i = 0; i < 150; i++) { await React.act(
 const mount = () => createRoot(document.body.appendChild(document.createElement('div')));
 const buttons = () => [...document.querySelectorAll('button')];
 
-test('場景庫的內建範本列出公寓套房', async () => {
+const builtInNames = ['住宅', '公寓套房', '家庭住宅', '便利商店', '餐館', '辦公室', '公園', 'Kris 的住處', 'Vera 的房間', '街角咖啡館'];
+
+test('場景庫列出十個內建範本', async () => {
  const f = await characterApiFixture(), library = await component('components/scene-template-editor.tsx');
  const originalFetch = globalThis.fetch;
  globalThis.fetch = async url => f.routes.scenes.GET(new Request(new URL(String(url), 'https://test.invalid')));
@@ -41,12 +43,12 @@ test('場景庫的內建範本列出公寓套房', async () => {
  try {
   await React.act(async () => root.render(React.createElement(library.Component, { originalAccountScope: 'account-operations:' + f.context.owner })));
   await settle(() => buttons().some(button => button.textContent.includes('公寓套房')));
-  const entry = buttons().find(button => button.textContent.includes('公寓套房'));
-  assert.match(entry.getAttribute('data-note'), /內建範本/);
+  const entries = buttons().filter(button => button.getAttribute('data-note')?.includes('內建範本'));
+  assert.deepEqual(entries.map(button => button.textContent).sort(), builtInNames.map(name => name + '（複製共用範本）').sort());
  } finally { await React.act(async () => root.unmount()); globalThis.fetch = originalFetch; await library.close(); f.db.close(); }
 });
 
-test('開局選場景時選得到公寓套房', async () => {
+test('開局時選得到十個內建範本', async () => {
  const f = await characterApiFixture(), wizard = await component('components/opening-wizard.tsx');
  const id = '65c3cbe5-e8ed-4d49-924b-d0c1f4c70c53', card = (await f.read(f.routes.cards, '/api/character-cards')).body.cards.find(item => item.shared);
  const draft = { id, version: 1, body: { name: '測試世界', description: '', step: 3, city: { characters: [{ templateId: card.id, version: card.version, placeId: '', roomId: '' }], places: [] } }, sources: { cards: [card], scenes: [] } };
@@ -62,6 +64,7 @@ test('開局選場景時選得到公寓套房', async () => {
  try {
   await React.act(async () => root.render(React.createElement(wizard.Component, { owner: f.context.owner, draftId: id })));
   await settle(() => buttons().some(button => button.textContent === '加入 公寓套房'));
+  for (const name of builtInNames) assert.ok(buttons().some(button => button.textContent === '加入 ' + name), name);
   const option = buttons().find(button => button.textContent === '加入 公寓套房').closest('article');
   assert.match(option.textContent, /房間、浴室/);
  } finally { await React.act(async () => root.unmount()); globalThis.fetch = originalFetch; await wizard.close(); f.db.close(); }
