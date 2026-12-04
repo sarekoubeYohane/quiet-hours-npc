@@ -16,7 +16,7 @@ async function durableWrite(file,text,maxBytes){
   finally{await handle?.close();await rm(temporary,{force:true});}
 }
 const runnerFiles=['tooling/experiments/pursuit-runner-228.mjs','tooling/experiments/pursuit-runtime-228.mjs','tooling/experiments/pursuit-account-228.mjs','tooling/experiments/pursuit-partner-228.cjs','tests/pursuit-selection-fixture.cjs','package.json','pnpm-lock.yaml'];
-const productPaths=['lib','app','components','drizzle','package.json','pnpm-lock.yaml','tests/pursuit-selection-fixture.cjs'];
+const productPaths=['lib','app','components','drizzle','public/**/manifest.json','package.json','pnpm-lock.yaml','tests/pursuit-selection-fixture.cjs'];
 export async function runnerDigest(root=process.cwd()) {
   const files=[...runnerFiles,...(await readdir(join(root,'drizzle'))).filter(file=>file.endsWith('.sql')).sort().map(file=>'drizzle/'+file)];
   const require=createRequire(join(resolve(root),'package.json'));

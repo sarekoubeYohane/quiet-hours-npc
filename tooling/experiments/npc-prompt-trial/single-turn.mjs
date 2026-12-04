@@ -27,6 +27,7 @@ for (const file of (await readdir(join(repo, 'lib'))).filter(file => file.endsWi
   const result = ts.transpileModule(await readFile(join(repo, 'lib', file), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } });
   await writeFile(join(build, file.slice(0, -3) + '.cjs'), result.outputText
     .replace(/require\("(?:@\/lib\/|\.\/)([^"/]+)"\)/g, 'require("./$1.cjs")')
+    .replace(/require\("@\/public\/([^"]+\.json)"\)/g, (_, file) => `({ default: require(${JSON.stringify(join(repo, 'public', file))}) })`)
     .replace('require("cloudflare:workers")', 'require("./cloudflare-workers.cjs")')
     .replace('require("zod")', `require(${JSON.stringify(repoRequire.resolve('zod'))})`));
 }
