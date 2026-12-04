@@ -218,7 +218,7 @@ test('從保存的第一版範例讀回世界，更新的內建陳設不會補�
   const start = await f.apiRequest('/api/opening-drafts', { id: crypto.randomUUID(), version: 0, example: 'corner-cafe' });
   const { body, sources } = start.body.draft;
   const oldId = crypto.randomUUID();
-  const oldScenes = sources.scenes.map(({ access, ...old }) => ({ ...old, version: 1, objects: [] }));
+  const oldScenes = sources.scenes.map(scene => ({ ...scene, version: 1, objects: [], access: undefined }));
   body.city.places = body.city.places.map(place => ({ ...place, version: 1 }));
   f.db.prepare('INSERT INTO opening_drafts (owner,id,version,body,sources,candidate,last_request) VALUES (?,?,?,?,?,?,?)')
    .run(f.context.owner, oldId, 1, JSON.stringify(body), JSON.stringify({ ...sources, scenes: oldScenes }), '{"preview":{"issues":[]}}', '{}');
