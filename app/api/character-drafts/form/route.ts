@@ -3,7 +3,7 @@ import { characterDraftForClient } from '@/lib/character-drafts';
 import { loadCharacterDraft, writeCharacterDraft } from '@/lib/character-draft-store';
 import { characterFormationIssue, formCardValues } from '@/lib/character-formation';
 import { readCardAssessment } from '@/lib/character-card-store';
-import { validCardAllocation } from '@/lib/character-cards';
+import { isCardAppearance, validCardAllocation } from '@/lib/character-cards';
 import { acceptHostOperation } from '@/lib/host-operations';
 import { accountWorkspaceBinding } from '@/lib/world-saves';
 export const dynamic='force-dynamic';
@@ -15,7 +15,7 @@ export async function POST(request:Request){
   const raw=await request.text();if(raw.length>3000)return reply({error:'形成操作內容過長。'},400);
   let parsed:unknown;try{parsed=JSON.parse(raw);}catch{return reply({error:'請提供有效的形成操作。'},400);}
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return reply({error:'形成操作格式無效。'},400);
-  const input=parsed as {id?:string;version?:number;action?:string;values?:unknown;operationId?:string;operationScope?:string;worldContext?:string};
+  const input=parsed as {id?:string;version?:number;action?:string;values?:unknown;appearanceKey?:unknown;operationId?:string;operationScope?:string;worldContext?:string};
   if(typeof input.id!=='string'||!Number.isSafeInteger(input.version)||input.version!<0)return reply({error:'草稿身分或版本無效。'},400);
   if(input.operationScope!=='account-operations:'+user.userId)return reply({error:'原帳號已變更，原輸入未同步。',scopeMismatch:true},409);
   let draft=await loadCharacterDraft(user.userId,input.id);if(!draft)return reply({error:'找不到本帳號的建角草稿。'},404);
@@ -39,11 +39,14 @@ export async function POST(request:Request){
   }
   if(input.action==='allocate'){
    if(input.operationScope!=='account-operations:'+user.userId)return reply({error:'原帳號已變更，請回原帳號恢復配點。'},409);
-   if(Object.keys(input).sort().join(',')!=='action,id,operationScope,values,version'||!draft.formation||!validCardAllocation(input.values,draft.formation))return reply({error:'五項總分必須保持本次已保存總分，且各項在合法上下限內；容量不可交換。'},400);
+   if(Object.keys(input).some(key=>!['action','id','operationScope','values','version','appearanceKey'].includes(key))||!draft.formation||!validCardAllocation(input.values,draft.formation))return reply({error:'五項總分必須保持本次已保存總分，且各項在合法上下限內；容量不可交換。'},400);
+   if(input.appearanceKey!=null&&!isCardAppearance(input.appearanceKey))return reply({error:'請選擇圖庫中的人物圖。'},400);
+   // 舊客戶端不帶此欄位時沿用既有選擇；明示 null 才選回通用人形。
+   const appearanceKey=input.appearanceKey===undefined?draft.appearanceKey:input.appearanceKey??undefined;
    if(draft.completedCard)return reply({error:'完成人物卡不可修改，請另建人物。'},409);
-   if((draft.version===input.version||draft.version===input.version!+1)&&JSON.stringify(draft.formation.values)===JSON.stringify(input.values))return reply({draft:characterDraftForClient(draft,user.userId)});
+   if((draft.version===input.version||draft.version===input.version!+1)&&draft.appearanceKey===appearanceKey&&JSON.stringify(draft.formation.values)===JSON.stringify(input.values))return reply({draft:characterDraftForClient(draft,user.userId)});
    if(draft.version!==input.version)return reply({error:'另一頁已修改配點，原輸入已保留，請重新核對。'},409);
-   const saved=await writeCharacterDraft(user.userId,{...draft,formation:{...draft.formation,values:input.values}});
+   const saved=await writeCharacterDraft(user.userId,{...draft,appearanceKey,formation:{...draft.formation,values:input.values}});
    return saved?reply({draft:characterDraftForClient(saved,user.userId)}):reply({error:'配點版本衝突，原輸入已保留。'},409);
   }
   if(input.operationScope!=='account-operations:'+user.userId)return reply({error:'原帳號已變更，請先回原帳號恢復形成。'},409);

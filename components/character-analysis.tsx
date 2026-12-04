@@ -10,7 +10,7 @@ import {bodyFeelings,needKeys,needLabels,isSleeping} from '@/lib/needs';
 import type {MentalAdoption} from '@/lib/formal-mental-enablement';
 import type {BodyNeedsSetup} from '@/lib/body-needs-policy';
 import {Button} from './ui/button';
-import {assetsForCharacter} from '@/lib/character-assets';
+import {useCharacterAssets} from './character-appearance';
 import {MentalEnergyStatus} from './mental-energy-status';
 import {NeedMeters} from './character-status-board';
 import {MentalEnergyAdoptionPanel} from './mental-energy-opening';
@@ -32,7 +32,7 @@ export default function CharacterAnalysis({world,character,onSelect,onProfile,bu
  onEnableMental:(items:MentalAdoption)=>Promise<boolean>;onEnableNeeds:(items:BodyNeedsSetup[])=>Promise<boolean>;
 }){
  const [section,setSection]=useState<typeof sections[number]['id']>('state');
- const avatar=assetsForCharacter(character.id,character.profileSource?.id)?.avatar;
+ const avatar=useCharacterAssets(character.id,character.profileSource?.id)?.avatar;
  const locations=worldLocations(world),regions=worldRegions(world),doors=worldDoors(world);
  const pending=pendingInterventions(world,character),habits=habitViews(world,character).slice(0,5);
  return <section className="character-analysis" aria-label="人物分析">

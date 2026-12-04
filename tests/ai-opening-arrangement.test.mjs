@@ -10,14 +10,14 @@ const operationId=()=>Date.now()+':'+crypto.randomUUID();
 function requester(app,owner='a'){
  return async(path,body)=>{const response=await fetch(app.url+path,{method:body===undefined?'GET':'POST',headers:{Cookie:'qh_local_owner='+owner,Origin:app.url,'Content-Type':'application/json','X-World-Time-Policy':'round-v2'},body:body===undefined?undefined:JSON.stringify(body)});const text=await response.text();let value;try{value=JSON.parse(text);}catch{value={error:text.slice(0,200)}}return {status:response.status,body:value};};
 }
-async function journey(app,owner='a'){
+async function journey(app,owner='a',appearanceKey){
  const request=requester(app,owner);
  const ok=async(path,body)=>{const result=await request(path,body);assert.ok(result.status>=200&&result.status<300,JSON.stringify(result));return result.body;};
  const accountScope='account-operations:'+owner;
  await ok('/api/model-settings',{accountScope,version:0,mode:'custom',models:{npc:{provider:'openai',model:'gpt-6-luna'},adjudication:{provider:'openai',model:'gpt-6.1-sol'}}});
  const scope=await ok('/api/world?workspace=account&accountScope='+encodeURIComponent(accountScope));await ok('/api/world?workspace=account',{operation:'set-model-key',mode:'openai',key:'controlled-only',operationScope:scope.operationScope});
  await ok('/api/world?workspace=account',{operationId:operationId(),operation:'set-budget',mode:'demo',operationScope:scope.operationScope,worldContext:scope.world.contextId,limits:{calls:null,tokens:null}});
- const card=await formCharacterCard(request);
+ const card=await formCharacterCard(request,{appearanceKey});
  const scene=(await ok('/api/scene-templates',{accountScope,id:crypto.randomUUID(),version:0,name:'工房',note:'',rooms:[{id:'front',name:'工作間'}],objects:[],connections:[]})).template;
  const body={name:'AI配置世界',step:3,description:'在工房生活，增加一張桌子',city:{places:[{id:'home',templateId:scene.id,version:scene.version,name:'家'}],characters:[{templateId:card.id,version:card.version,placeId:'',roomId:''}]}};
  const draft=(await ok('/api/opening-drafts',{operationScope:owner,id:crypto.randomUUID(),version:0,body})).draft;
@@ -27,12 +27,13 @@ function proposal(input){return {characters:input.city.characters.map(actor=>({t
 test('explicit AI arrangement uses frozen selected sources, stays a proposal, then adopts into the same confirmed and saved opening',async()=>{
  let captured;const app=await startApp({diceFaces:Array(20).fill(4),modelResponder:request=>{const input=JSON.parse(request.messages.at(-1).content);if(input.task==='character-card-assessment-v1')return {bonuses:[]};captured=input;return proposal(input);}});
  try{
-  const j=await journey(app),op=operationId();
+  const j=await journey(app,'a','owner'),op=operationId();
+  assert.equal(j.card.appearanceKey,'owner');
   const mapPositions=[{placeId:'home',x:2,y:3}];
   ({draft:j.draft}=await j.ok('/api/opening-drafts',{operationScope:'a',id:j.draft.id,version:j.draft.version,body:{...j.draft.body,mapPositions}}));
   const reply=await j.ok('/api/opening-drafts/arrange',{operationScope:'a',id:j.draft.id,version:j.draft.version,operationId:op,worldContext:j.scope.world.contextId});
   assert.equal(reply.arrangement.state,'complete');assert.equal(captured.task,'opening-arrangement-v1');assert.equal(captured.cards[0].id,j.card.id);assert.equal(captured.scenes[0].id,j.scene.id);assert.deepEqual(reply.draft.body.city,j.draft.body.city,'model cannot silently adopt');
-  assert.doesNotMatch(JSON.stringify(app.modelRequests),/mapPositions/);
+  assert.doesNotMatch(JSON.stringify(app.modelRequests),/mapPositions|appearanceKey/);
   const adopted=await j.ok('/api/opening-drafts/arrange',{operationScope:'a',id:j.draft.id,version:j.draft.version,operationId:op,action:'adopt',proposalVersion:reply.arrangement.version,city:reply.arrangement.city});
   assert.equal(adopted.draft.body.city.characters[0].placeId,'home');assert.equal(adopted.world.objects.find(object=>object.label==='木桌').state.condition,'良好');
   assert.deepEqual(adopted.draft.body.mapPositions,mapPositions);

@@ -17,6 +17,32 @@ async function fixture(){
 
 const fields={name:'孟澄',appearance:'35歲，身高175公分',personality:'安靜',abilities:'沒有特殊設定',background:'河畔長大',initialMemories:'記得外公工作桌',beliefs:'重視承諾',preferences:'沒有特殊設定',directions:'修好老鐘',startLocation:''};
 const models={npc:{provider:'openai',model:'gpt-6-luna'},adjudication:{provider:'openai',model:'gpt-6.1-sol'}};
+test('四組人物圖都可存入自己的卡，選圖不變更數值、身分與世界內容',async()=>{
+ const f=await fixture(),oldFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({usage:{prompt_tokens:2,completion_tokens:2},choices:[{message:{content:'{"bonuses":[]}'}}]});
+ try{
+  await configure(f);
+  const draft=(await f.saveDraft({id:crypto.randomUUID(),version:0,concept:'修鐘人',fields})).body.draft;
+  let current=(await f.form(await operation(f,draft))).body.draft;
+  const values=current.formation.values;
+  const change=appearanceKey=>f.form({action:'allocate',id:draft.id,version:current.version,values,appearanceKey});
+  assert.equal((await change('unknown')).status,400);
+  for(const look of ['cass','vera','kris','owner',null,'vera']){
+   const saved=await change(look);
+   assert.equal(saved.status,200,JSON.stringify(saved.body));
+   current=saved.body.draft;
+   assert.equal(current.appearanceKey,look??undefined);
+   assert.deepEqual(current.formation.values,values);
+  }
+  const card=(await f.complete({id:draft.id,version:current.version})).body.card;
+  assert.equal((await change('kris')).status,409);
+  assert.equal((await f.cards()).body.cards.find(c=>c.id===card.id).appearanceKey,'vera');
+  const save=await f.createWorld('時計屋',card),world=(await f.worldRequest(undefined,save)).body.world;
+  assert.doesNotMatch(JSON.stringify(world),/appearanceKey/);
+  assert.equal(world.characters[0].name,fields.name);
+  assert.deepEqual(world.characters[0].attributes.values,values);
+ }finally{f.db.close();globalThis.fetch=oldFetch;}
+});
 async function configure(f){await f.request({version:0,mode:'custom',models});await f.worldRequest({operation:'set-model-key',mode:'openai',key:'controlled-key'});}
 async function operation(f,draft){const scope=(await f.worldRequest()).body;return {id:draft.id,version:draft.version,operationId:Date.now()+':'+crypto.randomUUID(),operationScope:scope.operationScope,worldContext:scope.world.contextId};}
 test('forming locks text, rolls once in code, preserves total and capacity, and atomically saves an immutable selectable card',async()=>{
@@ -84,8 +110,16 @@ test('pending formation rejects concurrent edits and a second operation, and pub
   assert.equal((await f.form({...input,operationId:Date.now()+':'+crypto.randomUUID()})).status,409);
   return Response.json({usage:{prompt_tokens:2,completion_tokens:2},choices:[{message:{content:JSON.stringify({bonuses:[{target:'strength',source:'concept',quote:'擅長搬重物',substantive:true},{target:'strength',source:'concept',quote:'擅長搬重物',substantive:true}]})}}]});};
  try{
-  await configure(f);const draft=(await f.saveDraft({id:crypto.randomUUID(),version:0,concept:'擅長搬重物',fields})).body.draft;input=await operation(f,draft);const formed=await f.form(input);assert.equal(formed.status,200);assert.equal(formed.body.draft.fields.name,'孟澄');assert.equal(formed.body.draft.formation.values.strength,14);assert.equal(calls,1);
-  const recovery=await f.readOperation(input.operationId);const publicData=JSON.stringify({formed:formed.body,drafts:(await f.readDrafts()).body,recovery});assert.ok(!publicData.includes('"bonuses"'));assert.ok(!publicData.includes('"rolls"'));assert.ok(!publicData.includes('"private"'));assert.ok(!publicData.includes('3d6'));assert.equal(recovery.decisionTrace.gap,'character-formation-private');
+  const draftId='12a3d6f0-3d6a-43d6-83d6-f00c0a003d6f';
+  await configure(f);const draft=(await f.saveDraft({id:draftId,version:0,concept:'擅長搬重物',fields})).body.draft;
+  input=await operation(f,draft);const formed=await f.form(input);assert.equal(formed.status,200);
+  assert.equal(formed.body.draft.id,draftId);assert.equal(formed.body.draft.fields.name,'孟澄');assert.equal(formed.body.draft.formation.values.strength,14);assert.equal(calls,1);
+  const recovery=await f.readOperation(input.operationId);
+  const publicData=JSON.stringify({formed:formed.body,drafts:(await f.readDrafts()).body,recovery});
+  assert.doesNotMatch(publicData,/"(?:bonuses|rolls|initialValues|private)"\s*:/);
+  // 人物卡每項擲一至三顆 d6。比對完整骰式，讓合法 UUID 可以含有相同的十六進位片段。
+  assert.doesNotMatch(publicData,/\b[1-3]\s*d\s*6\b/i);
+  assert.equal(recovery.decisionTrace.gap,'character-formation-private');
  }finally{globalThis.fetch=oldFetch;f.db.close();}
 });
 

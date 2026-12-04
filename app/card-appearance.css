@@ -1,0 +1,6 @@
+.card-appearance-picker > div { display: flex; flex-wrap: wrap; gap: .45rem; margin: .35rem 0; }
+.character-authoring .card-appearance-picker label { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .5rem; border: 1px solid #4c6275; border-radius: .35rem; }
+.character-authoring .card-appearance-picker label:has(:checked) { border-color: #e3bd90; background: #34332e; }
+.character-authoring .card-appearance-picker input { width: auto; margin: 0; }
+.card-appearance-picker img, .card-look-initial { width: 40px; height: 40px; border-radius: .25rem; }
+.card-look-initial { display: grid; place-items: center; background: #283447; }

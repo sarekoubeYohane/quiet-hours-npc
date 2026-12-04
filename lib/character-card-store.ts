@@ -20,7 +20,8 @@ export async function completeCharacterCard(owner:string,draftId:string,version:
  if(draft.completedCard){if(draft.completedCard.id!==id)return;return (await listCharacterCards(owner)).find(card=>card.id===id);}
  if(draft.version!==version||!validCardAllocation(draft.formation.values,draft.formation))return;
  const formed=publicFormation(draft.formation);
- const card:CharacterCard={id,version:1,fields:{...draft.fields},formationVersion:formed.version,attributeVersion:2,values:formed.values,initialTotal:formed.initialTotal,minimums:formed.minimums,capacity:formed.capacity,needTraits:formed.needTraits,sourceDraftId:draftId};
+ const card:CharacterCard={id,version:1,fields:{...draft.fields},formationVersion:formed.version,attributeVersion:2,values:formed.values,initialTotal:formed.initialTotal,minimums:formed.minimums,capacity:formed.capacity,needTraits:formed.needTraits,sourceDraftId:draftId,
+  ...(draft.appearanceKey?{appearanceKey:draft.appearanceKey}:{})};
  const {id:unusedId,version:unusedVersion,...body}=draft;void unusedId;void unusedVersion;
  const completed=JSON.stringify({...body,completedCard:{id,version:1}});
  await database().batch([
