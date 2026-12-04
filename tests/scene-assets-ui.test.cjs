@@ -90,7 +90,8 @@ test('presentation data stays out of the world rules: only the place projection 
   const importers = name => readdirSync(lib).filter(file => file.endsWith('.ts') && file !== name + '.ts'
     && new RegExp("from '(?:\\./|@/lib/)" + name + "'").test(readFileSync(path.join(lib, file), 'utf8')));
   assert.deepEqual(importers('scene-assets'), ['place-layout.ts']);
-  assert.deepEqual(importers('place-layout'), []);
+  assert.deepEqual(importers('place-layout'), ['place-walk.ts']);
+  assert.deepEqual(importers('place-walk'), []);
 });
 
 test('the projection gives an apartment its floors, wall and nine pieces of furniture with their footprints', async () => {

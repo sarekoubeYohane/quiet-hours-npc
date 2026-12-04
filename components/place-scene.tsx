@@ -15,8 +15,8 @@ import type { CityMapPosition } from '@/lib/city-map-positions';
 const views = [['map', '俯視圖'], ['list', '清單']] as const;
 
 // 自訂城市的場所畫面：預設是俯視圖，可切回文字清單（#438）。沒有城市設定的舊世界不走這裡。
-export default function PlaceScene({ accountScope, world, selected, onSelect, mapPositions }: {
-  accountScope?: string; world: World; selected: string; onSelect: (id: string) => void; mapPositions?: CityMapPosition[];
+export default function PlaceScene({ accountScope, world, selected, onSelect, onPlayingChange, mapPositions }: {
+  accountScope?: string; world: World; selected: string; onSelect: (id: string) => void; onPlayingChange?: (playing: boolean) => void; mapPositions?: CityMapPosition[];
 }) {
   const [placeId, setPlaceId] = useState('');
   const [view, setView] = useState<typeof views[number][0]>('map');
@@ -54,7 +54,7 @@ export default function PlaceScene({ accountScope, world, selected, onSelect, ma
           {views.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
         </div>
       </div>
-      {view === 'map' ? <PlaceMap key={place.id} world={world} layout={layout} selected={selected} onSelect={onSelect}/>
+      {view === 'map' ? <PlaceMap key={place.id} world={world} layout={layout} placeId={place.id} selected={selected} onSelect={onSelect} onPlayingChange={onPlayingChange}/>
         : <div className="city-scene-objects" aria-label="場所文字物件">
           {layout.rooms.map(room => {
             const occupants = layout.characters.filter(cell => cell.roomId === room.id)
