@@ -1,6 +1,7 @@
 import { validCardAllocation, type CardValues, type CharacterCard } from './character-cards';
 import type { NeedTraits } from './body-needs-policy';
 import type { SceneTemplate } from './scene-templates';
+import type { CityDraft } from './city-draft';
 import { blankCharacterTemplateFields, type CharacterTemplateFields } from './character-templates';
 
 /**
@@ -61,3 +62,27 @@ export const exampleSceneTemplates: readonly SceneTemplate[] = [
   rooms: [{ id: 'front', name: '前台' }, { id: 'storeroom', name: '儲藏室' }],
   connections: [{ id: 'storeroom-door', name: '儲藏室門', rooms: ['front', 'storeroom'] }], objects: [] },
 ];
+
+/** 每次選範例都從現行內建來源建立新草稿；草稿建立後沿用一般的版本快照。 */
+export function cornerCafeOpening() {
+ const place = (id: string) => {
+  const scene = exampleSceneTemplates.find(template => template.id === 'example-' + id);
+  if (!scene) throw Error('缺少街角咖啡館範例場景：' + id);
+  return { id, templateId: scene.id, version: scene.version, name: scene.name };
+ };
+ const person = (asset: string, placeId: string, roomId: string, assignment: Pick<CityDraft['characters'][number], 'homeId' | 'workplaceIds'>) => {
+  const card = exampleCharacterCards.find(item => item.id === cardId(asset));
+  if (!card) throw Error('缺少街角咖啡館範例人物：' + asset);
+  return { templateId: card.id, version: card.version, placeId, roomId, ...assignment };
+ };
+ const city: CityDraft = {
+  places: [place('kris-home'), place('vera-home'), place('cafe')],
+  characters: [
+   person('cass', 'kris-home', 'main', { homeId: 'kris-home' }),
+   person('vera', 'vera-home', 'main', { homeId: 'vera-home' }),
+   person('kris', 'kris-home', 'main', { homeId: 'kris-home' }),
+   person('owner', 'cafe', 'front', { workplaceIds: ['cafe'] }),
+  ],
+ };
+ return { name: '街角咖啡館', description: '', step: 4, city };
+}
