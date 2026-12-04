@@ -1,0 +1,305 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+// #451：第一批素材試拼。以內建範本「公寓套房」經真正的開局建立世界，再驗證場所配置的純投影與俯視圖：
+// 地板、牆與九件家具用素材清單的圖；檯燈依電源狀態換圖；沒有對應素材的物件仍是通用替代圖；
+// 人物不站在擋路家具佔用的格子上（含多格的床與書桌）。
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const path = require('node:path');
+const { readFileSync, readdirSync } = require('node:fs');
+const { configuredWorld } = require('./fixtures/world-configuration.cjs');
+const { mount } = require('./fixtures/place-view-mount.cjs');
+const load = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, name + '.cjs'));
+const manifest = require('../public/scene-assets/manifest.json');
+
+// 範本物件代號 → 這批素材的檔名。佔格與擋路是 #450 登記的寬×深，以及本票登記的擋路。
+const furniture = {
+  'single-bed': { file: 'bed_single.png', w: 1, h: 2, blocking: true },
+  desk: { file: 'desk.png', w: 2, h: 1, blocking: true },
+  chair: { file: 'chair.png', w: 1, h: 1, blocking: false },
+  wardrobe: { file: 'wardrobe.png', w: 1, h: 1, blocking: true },
+  'mini-fridge': { file: 'fridge_small.png', w: 1, h: 1, blocking: true },
+  'desk-lamp': { file: 'lamp_off.png', w: 1, h: 1, blocking: true },
+  toilet: { file: 'toilet.png', w: 1, h: 1, blocking: true },
+  washbasin: { file: 'sink.png', w: 1, h: 1, blocking: true },
+  shower: { file: 'shower.png', w: 1, h: 1, blocking: true },
+};
+const batch = '/scene-assets/batch-1/';
+
+let opened;
+// 經場景庫的內建範本、開局草稿與存檔 route 建立世界再讀回，物件與房間的代號都是正式流程產生的。
+async function apartmentWorld() {
+  if (!opened) {
+    load('store').install(load('world').seedWorld());
+    const scene = load('built-in-scenes').builtInSceneTemplates.find(template => template.name === '公寓套房');
+    const result = await require('./create-world-via-opening.cjs')({ load, name: '套房試拼', scene, roomId: 'studio' });
+    const response = await load('route').GET(new Request('https://test.invalid/api/world?save=' + result.input.id + '&owner=test-owner'));
+    opened = JSON.stringify((await response.json()).world);
+  }
+  const world = JSON.parse(opened), place = world.configuration.locations[0].id;
+  const objectId = code => place + ':object:' + code, roomId = code => place + ':room:' + code;
+  return { world, place, objectId, roomId, lamp: world.objects.find(object => object.id === objectId('desk-lamp')) };
+}
+const item = (id, label, region, extra = {}) => ({
+  id, source: id, label, region, holder: null, owner: 'world', revision: 1, state: {}, lifecycle: 'active', kind: 'furnishing', knownTo: [], allowedTo: [], ...extra,
+});
+const at = cell => cell.x + ',' + cell.y;
+const footprint = cell => Array.from({ length: cell.w * cell.h }, (_, index) => ({ x: cell.x + (index % cell.w), y: cell.y + Math.floor(index / cell.w) }));
+const occupied = cells => cells.flatMap(footprint).map(at);
+const noOverlap = layout => {
+  const cells = [...occupied(layout.objects), ...layout.characters.map(at)];
+  assert.equal(new Set(cells).size, cells.length, 'no object footprint overlaps another object or a person');
+  for (const cell of layout.objects) {
+    const room = layout.rooms.find(entry => entry.id === cell.roomId);
+    assert.ok(cell.x >= room.x && cell.y >= room.y && cell.x + cell.w <= room.x + room.w && cell.y + cell.h <= room.y + room.h, cell.id + ' lies inside ' + cell.roomId);
+  }
+};
+const pixels = value => Number(String(value).replace('px', ''));
+const drawnItem = id => [...document.querySelectorAll('[data-place-map] [data-object-id]')].find(node => node.getAttribute('data-object-id') === id);
+const drawnRoom = id => [...document.querySelectorAll('[data-place-map] [data-room-id]')].find(node => node.getAttribute('data-room-id') === id);
+
+test('the asset list registers every file of the first batch with its size, footprint and blocking flag', () => {
+  const images = [...Object.values(manifest.objects), ...Object.values(manifest.floors), ...Object.values(manifest.walls),
+    ...Object.values(manifest.objects).flatMap(entry => entry.states ?? [])];
+  const files = new Set();
+  for (const image of images) {
+    assert.ok(image.src.startsWith(batch), image.src);
+    files.add(image.src.slice(batch.length));
+    // PNG 檔頭的 IHDR：寬與高各四個位元組。清單登記的尺寸要與檔案相符。
+    const header = readFileSync(path.join(__dirname, '..', 'public', image.src));
+    if (image.width) assert.deepEqual([header.readUInt32BE(16), header.readUInt32BE(20)], [image.width, image.height], image.src);
+  }
+  assert.deepEqual([...files].sort(), ['bed_single.png', 'chair.png', 'desk.png', 'floor_tile.png', 'floor_wood.png', 'fridge_small.png', 'lamp_off.png', 'lamp_on.png',
+    'shower.png', 'sink.png', 'toilet.png', 'wall_plaster.png', 'wardrobe.png']);
+  for (const [code, entry] of Object.entries(manifest.objects)) {
+    assert.ok(Number.isInteger(entry.footprint.w) && Number.isInteger(entry.footprint.d) && entry.footprint.w > 0 && entry.footprint.d > 0, code);
+    assert.equal(typeof entry.blocking, 'boolean', code);
+    assert.ok(entry.baselineY > 0 && entry.baselineY <= entry.height / entry.scale, code);
+  }
+  // 一個遊戲像素等於一個 CSS 像素：1024 的檔案是放大 8 倍，畫面上是 128。
+  const { objectArt, floorArt, wallArt } = load('scene-assets');
+  assert.deepEqual([objectArt('bed-single').width, objectArt('bed-single').height], [128, 128]);
+  assert.deepEqual([floorArt('floor-wood').width, floorArt('floor-wood').height], [128, 128]);
+  assert.deepEqual([wallArt('wall-plaster').width, wallArt('wall-plaster').height], [128, 128]);
+  assert.equal(objectArt('no-such-art'), undefined);
+  assert.equal(objectArt('constructor'), undefined);
+});
+
+test('presentation data stays out of the world rules: only the place projection reads the asset list', () => {
+  // 呈現資料不進世界狀態、不經世界效果、不進 NPC 輸入：lib/ 裡只有場所配置的投影引用素材模組，投影本身只被畫面元件引用。
+  const lib = path.join(__dirname, '..', 'lib');
+  const importers = name => readdirSync(lib).filter(file => file.endsWith('.ts') && file !== name + '.ts'
+    && new RegExp("from '(?:\\./|@/lib/)" + name + "'").test(readFileSync(path.join(lib, file), 'utf8')));
+  assert.deepEqual(importers('scene-assets'), ['place-layout.ts']);
+  assert.deepEqual(importers('place-layout'), []);
+});
+
+test('the projection gives an apartment its floors, wall and nine pieces of furniture with their footprints', async () => {
+  const { placeLayout } = load('place-layout');
+  const { world, place, objectId, roomId } = await apartmentWorld();
+  const before = JSON.stringify(world);
+  const layout = placeLayout(world, place);
+  assert.equal(JSON.stringify(world), before, 'the projection only reads the world');
+  assert.ok(!before.includes('scene-assets') && !before.includes('floor-wood'), 'no presentation data is stored in the world');
+
+  assert.deepEqual(layout.rooms.map(room => [room.id, room.floor, room.wall]),
+    [[roomId('studio'), 'floor-wood', 'wall-plaster'], [roomId('bathroom'), 'floor-tile', 'wall-plaster']]);
+  assert.equal(layout.objects.length, 9);
+  for (const [code, expected] of Object.entries(furniture)) {
+    const cell = layout.objects.find(entry => entry.id === objectId(code));
+    assert.ok(cell, code + ' is on the map');
+    assert.ok(cell.art && Object.hasOwn(manifest.objects, cell.art), code + ' has registered artwork');
+    assert.equal(manifest.objects[cell.art].src, batch + expected.file, code);
+    assert.deepEqual([cell.w, cell.h, cell.blocking], [expected.w, expected.h, expected.blocking], code);
+    assert.equal(cell.roomId, world.objects.find(object => object.id === cell.id).region);
+  }
+  noOverlap(layout);
+  // 同一個世界狀態位置固定，人物的保存順序不影響。
+  assert.deepEqual(placeLayout(JSON.parse(before), place), layout);
+});
+
+test('an apartment is drawn with the first batch: wood floor, tile floor, plaster wall and nine pieces of furniture', async () => {
+  const { placeLayout, cellBox, tileSize } = load('place-layout');
+  const ui = await mount();
+  try {
+    const { world, place, objectId, roomId } = await apartmentWorld();
+    await ui.render(world);
+    const layout = placeLayout(world, place);
+
+    for (const [room, floorFile] of [['studio', 'floor_wood.png'], ['bathroom', 'floor_tile.png']]) {
+      const node = drawnRoom(roomId(room)), cell = layout.rooms.find(entry => entry.id === roomId(room)), box = cellBox(cell);
+      assert.equal(node.getAttribute('data-floor-art'), room === 'studio' ? 'floor-wood' : 'floor-tile');
+      assert.equal(node.getAttribute('data-wall-art'), 'wall-plaster');
+      assert.equal(node.style.getPropertyValue('--floor-image'), 'url(' + batch + floorFile + ')');
+      assert.equal(node.style.getPropertyValue('--wall-image'), 'url(' + batch + 'wall_plaster.png)');
+      // 地板以 128 個遊戲像素為一個循環鋪，不縮成一格一張；圖樣起點對在整張圖的原點，相鄰房間接得起來。
+      assert.equal(node.style.getPropertyValue('--floor-size'), '128px 128px');
+      assert.equal(node.style.getPropertyValue('--wall-size'), '128px 128px');
+      assert.deepEqual([pixels(node.style.getPropertyValue('--art-x')), pixels(node.style.getPropertyValue('--art-y'))], [-box.left || 0, -box.top || 0]);
+      assert.ok(pixels(node.style.getPropertyValue('--wall-height')) > 0 && pixels(node.style.getPropertyValue('--wall-height')) <= tileSize);
+      assert.deepEqual([pixels(node.style.left), pixels(node.style.top), pixels(node.style.width), pixels(node.style.height)], [box.left, box.top, box.width, box.height]);
+    }
+
+    for (const [code, expected] of Object.entries(furniture)) {
+      const node = drawnItem(objectId(code)), cell = layout.objects.find(entry => entry.id === objectId(code)), box = cellBox(cell);
+      const image = node.querySelector('img');
+      assert.ok(image, code + ' is drawn with artwork');
+      assert.equal(image.getAttribute('src'), batch + expected.file, code);
+      assert.equal(node.querySelector('[data-item-art="placeholder"]'), null, code);
+      // 照原尺寸畫（不用程式縮小）；按鈕的範圍是佔格，圖水平置中、圖中物件的底邊對到佔格的底邊。
+      assert.deepEqual([image.getAttribute('width'), image.getAttribute('height')], ['128', '128'], code);
+      assert.deepEqual([pixels(node.style.left), pixels(node.style.top), pixels(node.style.width), pixels(node.style.height)], [box.left, box.top, box.width, box.height], code);
+      assert.deepEqual([box.width, box.height], [expected.w * tileSize, expected.h * tileSize], code);
+      assert.equal(pixels(image.style.marginLeft), -64, code);
+      assert.equal(pixels(image.style.bottom), manifest.objects[cell.art].baselineY - 128, code);
+      assert.match(node.textContent, new RegExp(world.objects.find(object => object.id === cell.id).label), 'the name is still readable on the map');
+    }
+    // 靠前（列數大）的蓋住靠後的；多格的家具以最靠前的一列為準。
+    const bed = layout.objects.find(entry => entry.id === objectId('single-bed'));
+    assert.equal(Number(drawnItem(bed.id).style.zIndex), bed.y + 2);
+  } finally { await ui.close(); }
+});
+
+test('the lamp is drawn switched off or on according to its power state', async () => {
+  const { objectArt } = load('scene-assets');
+  const ui = await mount();
+  try {
+    const { world, objectId, lamp } = await apartmentWorld();
+    const shown = () => drawnItem(objectId('desk-lamp')).querySelector('img').getAttribute('src');
+    assert.deepEqual(lamp.state, { 電源: '關閉' });
+    await ui.render(world);
+    assert.equal(shown(), batch + 'lamp_off.png');
+    assert.match(drawnItem(lamp.id).textContent, /檯燈 · 電源：關閉/);
+
+    Object.assign(lamp, { state: { 電源: '開啟' }, revision: 2 });
+    await ui.render(world);
+    assert.equal(shown(), batch + 'lamp_on.png');
+    assert.match(drawnItem(lamp.id).textContent, /檯燈 · 電源：開啟/);
+
+    Object.assign(lamp, { state: { 電源: '關閉' }, revision: 3 });
+    await ui.render(world);
+    assert.equal(shown(), batch + 'lamp_off.png');
+  } finally { await ui.close(); }
+  // 狀態值是世界裡的自由文字：只有範本寫的「關閉」是關著的圖，其他值都算開著；沒有電源狀態時用清單的預設圖。
+  assert.equal(objectArt('lamp').src({ 電源: '開著' }), batch + 'lamp_on.png');
+  assert.equal(objectArt('lamp').src({}), batch + 'lamp_off.png');
+});
+
+test('objects without registered artwork keep the generic placeholder and do not disturb the furniture', async () => {
+  const { placeLayout } = load('place-layout');
+  const ui = await mount();
+  try {
+    const { world, place, objectId, roomId } = await apartmentWorld();
+    const before = placeLayout(world, place);
+    // 執行中新產生的物件：id 對不回範本。
+    world.objects.push(item('made-1', '紙鶴', roomId('studio'), { source: 'made', kind: 'craft', state: { 狀態: '剛摺好' } }),
+      item(place + ':object:unknown-code', '神秘箱子', roomId('bathroom')));
+    const layout = placeLayout(world, place);
+    for (const id of ['made-1', place + ':object:unknown-code']) {
+      const cell = layout.objects.find(entry => entry.id === id);
+      assert.deepEqual([cell.w, cell.h, cell.blocking, cell.art], [1, 1, false, undefined], id + ' is a single non-blocking cell without artwork');
+    }
+    noOverlap(layout);
+    for (const cell of before.objects) assert.deepEqual(layout.objects.find(entry => entry.id === cell.id), cell, cell.id + ' stayed where it was');
+
+    await ui.render(world);
+    const crane = drawnItem('made-1');
+    assert.equal(crane.querySelector('img'), null);
+    assert.equal(crane.querySelector('[data-item-art]').getAttribute('data-item-art'), 'placeholder');
+    assert.equal(crane.querySelector('[data-item-art]').textContent, '紙');
+    assert.match(crane.textContent, /紙鶴 · 狀態：剛摺好/);
+    assert.equal(drawnItem(place + ':object:unknown-code').querySelector('[data-item-art]').getAttribute('data-item-art'), 'placeholder');
+    assert.equal(document.querySelectorAll('[data-place-map] [data-object-id] img').length, 9, 'the nine pieces of furniture still use their artwork');
+
+    // 圖載入失敗時退回替代圖，畫面不會留下破圖。
+    const wardrobe = drawnItem(objectId('wardrobe'));
+    await ui.React.act(async () => wardrobe.querySelector('img').dispatchEvent(new window.Event('error')));
+    assert.equal(drawnItem(objectId('wardrobe')).querySelector('img'), null);
+    assert.equal(drawnItem(objectId('wardrobe')).querySelector('[data-item-art]').getAttribute('data-item-art'), 'placeholder');
+  } finally { await ui.close(); }
+});
+
+test('a place from another scene template looks the way it did: generic floor, wall and placeholders', async () => {
+  const { placeLayout } = load('place-layout');
+  const ui = await mount();
+  try {
+    const world = { ...configuredWorld(), objects: [item('studio:object:desk', '書桌', 'lobby'), item('studio:object:single-bed', '單人床', 'loft')] };
+    const layout = placeLayout(world, 'studio');
+    for (const room of layout.rooms) assert.deepEqual([room.floor, room.wall], [undefined, undefined]);
+    for (const cell of layout.objects) assert.deepEqual([cell.w, cell.h, cell.blocking, cell.art], [1, 1, false, undefined]);
+    await ui.render(world);
+    for (const room of document.querySelectorAll('[data-place-map] [data-room-id]')) {
+      assert.equal(room.getAttribute('data-floor-art'), null);
+      assert.equal(room.getAttribute('data-wall-art'), null);
+      assert.equal(room.style.getPropertyValue('--floor-image'), '');
+    }
+    assert.equal(document.querySelector('[data-place-map] [data-object-id] img'), null);
+  } finally { await ui.close(); }
+});
+
+test('nobody stands on a cell taken by blocking furniture, however crowded the apartment gets', async () => {
+  const { placeLayout } = load('place-layout');
+  const { world, place, objectId, roomId } = await apartmentWorld();
+  const resident = world.characters[0];
+  const blockedCells = layout => new Set(occupied(layout.objects.filter(cell => cell.blocking)));
+  const check = (layout, label) => {
+    const blocked = blockedCells(layout);
+    for (const person of layout.characters) assert.ok(!blocked.has(at(person)), label + ': ' + person.id + ' stands clear of blocking furniture');
+    noOverlap(layout);
+  };
+
+  const quiet = placeLayout(world, place);
+  assert.deepEqual(quiet.characters.map(cell => cell.roomId), [roomId('studio')]);
+  // 擋路的家具有登記，而且多格的家具每一格都算：床佔兩格、書桌佔兩格。
+  assert.ok(quiet.objects.filter(cell => cell.blocking).length >= 7);
+  const bed = quiet.objects.find(cell => cell.id === objectId('single-bed')), desk = quiet.objects.find(cell => cell.id === objectId('desk'));
+  assert.deepEqual(footprint(bed).map(at), [at(bed), at({ x: bed.x, y: bed.y + 1 })]);
+  assert.deepEqual(footprint(desk).map(at), [at(desk), at({ x: desk.x + 1, y: desk.y })]);
+  for (const part of [...footprint(bed), ...footprint(desk)]) assert.ok(blockedCells(quiet).has(at(part)));
+  check(quiet, 'one resident');
+
+  // 人多到把房間其餘的格子站滿，再多到房間必須加大：都不會有人被排到家具的格子上，也沒有人消失。
+  for (const [count, label] of [[22, 'a full room'], [60, 'a room that has to grow']]) {
+    const crowded = JSON.parse(JSON.stringify(world));
+    for (let index = 0; index < count; index++) crowded.characters.push({ ...resident, id: 'guest-' + index, name: '客' + index, region: index % 4 ? roomId('studio') : roomId('bathroom') });
+    const layout = placeLayout(crowded, place);
+    assert.equal(layout.characters.length, count + 1, label);
+    check(layout, label);
+    for (const cell of quiet.objects) assert.deepEqual([cell.w, cell.h], (({ w, h }) => [w, h])(layout.objects.find(entry => entry.id === cell.id)));
+    assert.deepEqual(placeLayout({ ...crowded, characters: [...crowded.characters].reverse() }, place), layout, 'the order characters are stored in moves nothing');
+  }
+});
+
+test('furniture that was moved, picked up or crowded out still never overlaps, and rooms grow to fit', async () => {
+  const { placeLayout } = load('place-layout');
+  const { world, place, objectId, roomId } = await apartmentWorld();
+  const home = placeLayout(world, place);
+  const cellOf = (layout, code) => layout.objects.find(cell => cell.id === objectId(code));
+
+  // 搬到別的房間的家具沿用自己的圖與佔格，位置改由自動擺放決定；留在原房間的不動。
+  const moved = JSON.parse(JSON.stringify(world));
+  moved.objects.find(object => object.id === objectId('single-bed')).region = roomId('bathroom');
+  const afterMove = placeLayout(moved, place);
+  assert.deepEqual([cellOf(afterMove, 'single-bed').roomId, cellOf(afterMove, 'single-bed').art, cellOf(afterMove, 'single-bed').h], [roomId('bathroom'), 'bed-single', 2]);
+  for (const code of Object.keys(furniture).filter(code => code !== 'single-bed')) assert.deepEqual(cellOf(afterMove, code), cellOf(home, code), code);
+  noOverlap(afterMove);
+
+  // 被拿走的不佔格；放回來回到原來的格子。
+  const held = JSON.parse(JSON.stringify(world));
+  held.objects.find(object => object.id === objectId('chair')).holder = held.characters[0].id;
+  const whileHeld = placeLayout(held, place);
+  assert.equal(cellOf(whileHeld, 'chair'), undefined);
+  assert.deepEqual(whileHeld.characters[0].holding, [objectId('chair')]);
+  held.objects.find(object => object.id === objectId('chair')).holder = null;
+  assert.deepEqual(placeLayout(held, place), home);
+
+  // 東西多到放不下時房間加大：沒有物件消失或重疊，多格的家具仍完整在房間內。
+  const full = JSON.parse(JSON.stringify(world));
+  for (let index = 0; index < 70; index++) full.objects.push(item('box-' + index, '箱子' + index, roomId('studio')));
+  const grown = placeLayout(full, place);
+  assert.equal(grown.objects.length, 79);
+  assert.ok(grown.rooms[0].h > home.rooms[0].h);
+  assert.ok(grown.rooms[0].w * grown.rooms[0].h >= 70 + 8 + 1);
+  for (const code of Object.keys(furniture)) assert.deepEqual([cellOf(grown, code).x, cellOf(grown, code).y], [cellOf(home, code).x, cellOf(home, code).y], code + ' keeps its cell');
+  noOverlap(grown);
+  assert.deepEqual(placeLayout(JSON.parse(JSON.stringify(full)), place), grown);
+});

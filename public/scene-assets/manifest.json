@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "objects": {
+    "bed-single": {
+      "src": "/scene-assets/batch-1/bed_single.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 2 }, "blocking": true, "baselineY": 113
+    },
+    "desk": {
+      "src": "/scene-assets/batch-1/desk.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 99
+    },
+    "chair": {
+      "src": "/scene-assets/batch-1/chair.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": false, "baselineY": 100
+    },
+    "wardrobe": {
+      "src": "/scene-assets/batch-1/wardrobe.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 114
+    },
+    "fridge-small": {
+      "src": "/scene-assets/batch-1/fridge_small.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 95
+    },
+    "lamp": {
+      "src": "/scene-assets/batch-1/lamp_off.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 105,
+      "states": [
+        { "state": "電源", "value": "關閉", "src": "/scene-assets/batch-1/lamp_off.png" },
+        { "state": "電源", "src": "/scene-assets/batch-1/lamp_on.png" }
+      ]
+    },
+    "toilet": {
+      "src": "/scene-assets/batch-1/toilet.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 108
+    },
+    "sink": {
+      "src": "/scene-assets/batch-1/sink.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 103
+    },
+    "shower": {
+      "src": "/scene-assets/batch-1/shower.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 117
+    }
+  },
+  "floors": {
+    "floor-wood": {
+      "src": "/scene-assets/batch-1/floor_wood.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": false
+    },
+    "floor-tile": {
+      "src": "/scene-assets/batch-1/floor_tile.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": false
+    }
+  },
+  "walls": {
+    "wall-plaster": {
+      "src": "/scene-assets/batch-1/wall_plaster.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": false,
+      "shownHeight": 32, "trimHeight": 4, "edgeColor": "#957960"
+    }
+  }
+}
