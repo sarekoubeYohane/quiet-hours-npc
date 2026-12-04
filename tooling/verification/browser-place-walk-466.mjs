@@ -31,7 +31,7 @@ try {
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: outputFiles[0].text });
 
-  for (const mode of ['open', 'path', 'closed', 'reduce', 'switch']) {
+  for (const mode of ['open', 'path', 'closed', 'reduce', 'switch', 'hide']) {
     const before = structuredClone(fixtures.configuredWorld()), world = structuredClone(before);
     before.contextId = world.contextId = mode;
     before.objects = [{ id: 'note', label: '信紙', lifecycle: 'active', holder: 'river', region: 'lobby', state: {} }];
@@ -70,6 +70,10 @@ try {
           samples.push({ x, opacity: Number(actual.opacity), aligned: Math.abs(x - parseFloat(holding.left)) < 2, outdoors });
           if (mode === 'switch' && window.playing.includes(true)) {
             [...document.querySelectorAll('button')].find(button => button.textContent === '清單').click();
+          }
+          if (mode === 'hide' && window.playing.at(-1) === true) {
+            document.querySelector('#fixture').hidden = true;
+            window.show(world);
           }
           if (end !== start && Math.abs(x - end) < .1 && (mode === 'reduce' || window.playing.at(-1) === false)) {
             done({ start, end, samples, playing: [...window.playing], ms: Math.round(performance.now() - started) });

@@ -51,10 +51,11 @@ export function usePlaceWalk(world: World, layout: PlaceLayout, placeId: string,
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { world, layout, placeId };
+    if (map.current?.closest('[hidden]')) { cancel.current(); return; }
     if (before.world === world && before.placeId === placeId) return;
     cancel.current();
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (before.placeId !== placeId || motion.matches || document.visibilityState === 'hidden' || map.current?.closest('[hidden]')) return;
+    if (before.placeId !== placeId || motion.matches || document.visibilityState === 'hidden') return;
     const walk = placeWalk(before.world, world, before.layout, layout, placeId);
     if (!map.current || !walk) return;
     const actor = [...map.current.querySelectorAll<HTMLElement>('[data-character-id]')].find(el => el.dataset.characterId === walk.actor);
