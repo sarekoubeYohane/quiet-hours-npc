@@ -1,26 +1,41 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { observedActivityStatus } from '@/lib/observed-activity';
 import { placeLayout } from '@/lib/place-layout';
+import type { SceneViewSource } from '@/lib/scene-assets';
 import type { World } from '@/lib/world';
-import { worldDoors, worldLocations } from '@/lib/world-configuration';
+import { worldLocations } from '@/lib/world-configuration';
+import { connectionStateLabels } from './place-connection';
 import { PixelSprite } from './pixel-sprite';
 import PlaceMap from './place-map';
 
 const views = [['map', '俯視圖'], ['list', '清單']] as const;
 
 // 自訂城市的場所畫面：預設是俯視圖，可切回文字清單（#438）。沒有城市設定的舊世界不走這裡。
-export default function PlaceScene({ world, selected, onSelect }: { world: World; selected: string; onSelect: (id: string) => void }) {
+export default function PlaceScene({ accountScope, world, selected, onSelect }: { accountScope?: string; world: World; selected: string; onSelect: (id: string) => void }) {
   const [placeId, setPlaceId] = useState('');
   const [view, setView] = useState<typeof views[number][0]>('map');
+  const [library, setLibrary] = useState<{ owner: string; templates: SceneViewSource[] }>();
+  const needsLibrary = Object.values(world.configuration?.sceneSources ?? {}).some(source => !source.shared);
+  useEffect(() => {
+    if (!accountScope || !needsLibrary) return;
+    const controller = new AbortController();
+    const owner = 'account-operations:' + accountScope;
+    async function load() {
+      const response = await fetch('/api/scene-templates?accountScope=' + encodeURIComponent(owner), { signal: controller.signal, cache: 'no-store' });
+      if (!response.ok) return;
+      const body = await response.json() as { accountScope?: string; templates?: SceneViewSource[] };
+      if (!controller.signal.aborted && body.accountScope === owner && Array.isArray(body.templates)) setLibrary({ owner, templates: body.templates });
+    }
+    void load().catch(() => {}); // A missing library leaves the live world visible with automatic placement.
+    return () => controller.abort();
+  }, [accountScope, needsLibrary]);
   const places = worldLocations(world);
   const place = places.find(item => item.id === placeId) ?? places[0];
   if (!place) return null;
   // 兩種檢視都以同一份配置決定誰在哪個房間。
-  const layout = placeLayout(world, place.id);
-  const roomIds = new Set(layout.rooms.map(room => room.id));
-  const doors = worldDoors(world).filter(door => door.regions.every(id => roomIds.has(id)));
+  const layout = placeLayout(world, place.id, library?.owner === 'account-operations:' + accountScope ? library.templates : undefined);
   const travelers = world.characters.filter(person => person.plan?.journey);
   return <>
     <label className="city-scene-picker">觀看場所
@@ -56,8 +71,8 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
             </section>;
           })}
         </div>}
-      {!!doors.length && <div className="map-door-status">{doors.map(door => <span key={door.id}>
-        {door.name}：{world.scene?.doors[door.id] === 'closed' ? '關閉' : '開啟'}
+      {!!layout.connections.length && <div className="map-door-status">{layout.connections.map(link => <span key={link.id}>
+        {link.name}：{connectionStateLabels[link.state]}
       </span>)}</div>}
     </section>
     {!!travelers.length && <section className="city-travel-list" aria-label="移動途中">

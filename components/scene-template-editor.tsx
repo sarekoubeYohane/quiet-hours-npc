@@ -1,5 +1,6 @@
 'use client';
 
+import SceneFurnitureEditor from './scene-furniture-editor';
 import {useRouter} from 'next/navigation';
 import {returnOpeningAsset} from '@/lib/opening-authoring';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -192,7 +193,8 @@ export default function SceneTemplateEditor({originalAccountScope,returnTo}:{ori
                 ...draft.access,
                 rooms:Object.fromEntries(Object.entries(draft.access.rooms).filter(([id]) => id !== room.id)),
               };
-              setDraft({ ...draft, rooms: draft.rooms.filter(item => item.id !== room.id), access });
+              const presentation = draft.presentation && { ...draft.presentation, rooms: Object.fromEntries(Object.entries(draft.presentation.rooms ?? {}).filter(([id]) => id !== room.id)) };
+              setDraft({ ...draft, rooms: draft.rooms.filter(item => item.id !== room.id), access, presentation });
             }}>移除房間 {index + 1}</button>
         </div>)}
         <button type="button" disabled={draft.rooms.length >= 20}
@@ -226,7 +228,10 @@ export default function SceneTemplateEditor({originalAccountScope,returnTo}:{ori
             <label>所在房間<RoomSelect label={'物件 ' + (index + 1) + ' 所在房間'} rooms={draft.rooms} value={object.roomId}
               onChange={roomId => updateObject(object.id, { roomId })}/></label>
             <label><input type="checkbox" checked={!!object.hidden} onChange={event=>updateObject(object.id,{hidden:event.target.checked||undefined})}/>開局不讓人物知道此物件</label>
-            <button type="button" onClick={() => setDraft({ ...draft, objects: draft.objects.filter(item => item.id !== object.id) })}>
+            <button type="button" onClick={() => {
+                const presentation = draft.presentation && { ...draft.presentation, objects: Object.fromEntries(Object.entries(draft.presentation.objects ?? {}).filter(([id]) => id !== object.id)) };
+                setDraft({ ...draft, objects: draft.objects.filter(item => item.id !== object.id), presentation });
+              }}>
               移除物件 {index + 1}
             </button>
           </div>
@@ -248,7 +253,7 @@ export default function SceneTemplateEditor({originalAccountScope,returnTo}:{ori
           onClick={() => setDraft({ ...draft, objects: [...draft.objects, {
             id: crypto.randomUUID(), name: '', roomId: draft.rooms[0].id, state: [],
           }] })}>新增文字物件</button>
-        </details><section className="scene-template-preview" aria-label="預設場景美術">
+        </details><SceneFurnitureEditor key={draft.id} rooms={draft.rooms} objects={draft.objects} presentation={draft.presentation} onChange={presentation => setDraft({ ...draft, presentation })}/><section className="scene-template-preview" aria-label="預設場景美術">
           <h2>{draft.name || '場所預覽'}</h2>
           {draft.rooms.map(room => <div key={room.id}>
             <h3>{room.name || '未命名房間'}</h3>

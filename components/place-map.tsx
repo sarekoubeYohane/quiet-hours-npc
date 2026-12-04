@@ -7,6 +7,7 @@ import { floorArt, wallArt, type FloorArt, type WallArt } from '@/lib/scene-asse
 import type { World } from '@/lib/world';
 import { PixelSprite } from './pixel-sprite';
 import { PlaceItem } from './place-item';
+import { PlaceConnection } from './place-connection';
 
 // 場所的俯視圖（#438、#439、#451）：房間、物件與人物都是 DOM 元素，位置全部來自場所配置的投影。
 // 房間有登記素材時地板與矮牆用素材清單的圖，沒有就由樣式畫出通用的地板與矮牆。
@@ -37,10 +38,11 @@ export default function PlaceMap({ world, layout, selected, onSelect }: {
           <span className="place-room-name" aria-hidden="true">{room.name}</span>
         </div>;
       })}
+      {layout.connections.map(link => <PlaceConnection key={link.id} connection={link} />)}
       {layout.objects.map(cell => {
         const object = world.objects?.find(item => item.id === cell.id);
         // 多格的家具以最靠前的那一列決定前後遮擋。
-        return object && <PlaceItem key={cell.id} object={object} cell={cell} art={cell.art} style={{ ...cellBox(cell), zIndex: cell.y + cell.h }}/>;
+        return object && <PlaceItem key={cell.id} object={object} cell={cell} art={cell.art} flipped={cell.flipped} style={{ ...cellBox(cell), zIndex: cell.y + cell.h }}/>;
       })}
       {/* 被持有的物件不佔格，畫在持有者那一格的角落；它們不能放進人物的按鈕裡，所以另外疊一層。 */}
       {layout.characters.filter(cell => cell.holding.length).map(cell => {
