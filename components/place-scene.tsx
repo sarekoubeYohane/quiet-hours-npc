@@ -7,6 +7,7 @@ import type { World } from '@/lib/world';
 import { worldDoors, worldLocations } from '@/lib/world-configuration';
 import { PixelSprite } from './pixel-sprite';
 import PlaceMap from './place-map';
+import CityMap from './city-map';
 
 const views = [['map', '俯視圖'], ['list', '清單']] as const;
 
@@ -22,12 +23,12 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
   const roomIds = new Set(layout.rooms.map(room => room.id));
   const doors = worldDoors(world).filter(door => door.regions.every(id => roomIds.has(id)));
   const travelers = world.characters.filter(person => person.plan?.journey);
-  return <>
-    <label className="city-scene-picker">觀看場所
-      <select aria-label="觀看場所" value={place.id} onChange={event => setPlaceId(event.target.value)}>
-        {places.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-    </label>
+  return <div className="city-scene-layout">
+    {view === 'map' ? <CityMap world={world} placeId={place.id} onPlace={setPlaceId} selected={selected} onSelect={onSelect}/>
+      : <nav className="city-place-list" aria-label="觀看場所">
+        {places.map(item => <button key={item.id} type="button" data-place-id={item.id} aria-label={'觀看' + item.name}
+          aria-current={item.id === place.id ? 'location' : undefined} onClick={() => setPlaceId(item.id)}>{item.name}</button>)}
+      </nav>}
     <section className="city-observation-scene" aria-label="目前觀看場所">
       <div className="place-scene-heading">
         <h2>{place.name}</h2>
@@ -60,13 +61,13 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
         {door.name}：{world.scene?.doors[door.id] === 'closed' ? '關閉' : '開啟'}
       </span>)}</div>}
     </section>
-    {!!travelers.length && <section className="city-travel-list" aria-label="移動途中">
+    {view === 'list' && !!travelers.length && <section className="city-travel-list" aria-label="移動途中">
       <h3>移動途中</h3>
       <ul>{travelers.map(person => <li key={person.id}>
         <button type="button" onClick={() => onSelect(person.id)} aria-pressed={selected === person.id}>
-          {person.name} · 前往{places.find(item => item.id === person.plan?.journey?.location)?.name}
+          {person.name} · 前往{places.find(item => item.id === person.plan?.journey?.location)?.name ?? '未知目的地'}
         </button>
       </li>)}</ul>
     </section>}
-  </>;
+  </div>;
 }

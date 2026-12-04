@@ -238,8 +238,8 @@ try {
   phase = 'arrival';
   await page.reload();
   await map.waitFor();
-  await map.getByText(new RegExp('前往.*'+southName)).waitFor();
-  await select('觀看場所',southName);
+  await map.getByRole('button',{name:actorName+' · 前往'+southName}).waitFor();
+  await map.getByRole('button',{name:'觀看'+southName}).click();
   assert.doesNotMatch(await map.getByLabel('目前觀看場所').innerText(),new RegExp(actorName));
   await advance();
   await advance();
@@ -249,7 +249,7 @@ try {
   assert.equal(active.objects.find(item => item.id === phoneId).region,arrived.region);
   assert.deepEqual(active.characters.map(item => item.name),[actorName,neighborName]);
   await page.reload();
-  await select('觀看場所',southName);
+  await map.getByRole('button',{name:'觀看'+southName}).click();
   assert.match(await map.getByLabel('目前觀看場所').innerText(),new RegExp(actorName));
   assert.ok(decisions.some(item => item.phase === 'free' && item.input.self.name === actorName));
   assert.deepEqual(errors,[]);

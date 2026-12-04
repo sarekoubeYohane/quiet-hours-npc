@@ -43,6 +43,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 
 | 想做的事 | 從這裡開始 |
 | --- | --- |
+| 觀察頁的城市簡圖與場所切換 | `lib/city-map-layout.ts` 從場所、步行路線及人物旅程投影節點、折線與人物標示，供 `components/city-map.tsx` 畫圖。`PlaceScene` 管理目前觀看場所與檢視方式。圖上人物可選取，同一世界的節點位置固定，路線不明的舊旅程有獨立標示。樣式見 `app/city-map.css`。 |
 | 回合怎麼推進、哪個角色要重新決策 | `lib/activities.ts` 的 `advanceActivities` |
 | 單一角色活動的開始、延續、取消、睡醒 | `lib/activity-lifecycle.ts`；暫停與復工在 `lib/paused-activities.ts` |
 | 送給 NPC 模型的輸入 | `lib/npc-input.ts` 的 `normalDecisionInput`，底層視角是 `lib/world.ts` 的 `perception()` |

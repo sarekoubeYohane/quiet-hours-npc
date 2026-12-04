@@ -52,9 +52,8 @@ test('範例人物在人物檔案與地圖顯示原本的角色圖', async () =>
   }
   await React.act(async () => root.render(React.createElement(map.Component, { world, selected: '', onSelect() {}, onPlayingChange() {} })));
   const shown = new Map();
-  const picker = document.querySelector('[aria-label="觀看場所"]');
-  for (const option of [...picker.querySelectorAll('option')]) {
-   await React.act(async () => { picker.value = option.value; picker.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  for (const node of document.querySelectorAll('[aria-label="城市簡圖"] [data-place-id]')) {
+   await React.act(async () => node.click());
    for (const button of document.querySelectorAll('[aria-label="目前觀看場所"] button')) {
     const name = button.querySelector('strong')?.textContent, image = button.querySelector('[data-asset-use="pixel"] img');
     if (name) shown.set(name, image?.getAttribute('src'));

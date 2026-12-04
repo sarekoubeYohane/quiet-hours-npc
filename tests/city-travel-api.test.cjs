@@ -44,12 +44,9 @@ async function mountScene() {
       world,selected:'',onSelect:()=>{},onPlayingChange:()=>{},
     }))),
     select: async id=>{
-      const picker=document.querySelector('[aria-label="觀看場所"]');
-      assert.ok(picker,'the actual observation scene can switch places');
-      await React.act(async()=>{
-        Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype,'value').set.call(picker,id);
-        picker.dispatchEvent(new window.Event('change',{bubbles:true}));
-      });
+      const button=document.querySelector('[data-place-id="'+id+'"]');
+      assert.ok(button,'the actual observation scene can switch places');
+      await React.act(async()=>button.click());
     },
     list:()=>React.act(async()=>[...document.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button=>button.textContent==='清單').click()),
     close:async()=>{
@@ -118,7 +115,8 @@ test('historical city compatibility: a saved journey occupies world time, surviv
     await ui.render(firstRead.world);
     scene=document.querySelector('[aria-label="目前觀看場所"]');
     assert.doesNotMatch(scene.textContent,/雨槐/);
-    assert.match(document.querySelector('[aria-label="移動途中"]').textContent,/雨槐.*前往抵達屋/);
+    const travelerButton=document.querySelector('[aria-label="起步屋 ↔ 抵達屋"] button');
+    assert.match(travelerButton.getAttribute('aria-label'),/雨槐.*前往抵達屋/);
     await ui.select('place:origin');
     assert.doesNotMatch(document.querySelector('[aria-label="目前觀看場所"]').textContent,/雨槐/);
     await ui.select('place:destination');
