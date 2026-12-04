@@ -7,6 +7,8 @@ const expected = [
  { 範本: '公寓套房', 房間數: 2, 件數: 9 },
  { 範本: '住宅', 房間數: 2, 件數: 8 },
  { 範本: '家庭住宅', 房間數: 5, 件數: 18 },
+ { 範本: '便利商店', 房間數: 2, 件數: 10 },
+ { 範本: '餐館', 房間數: 2, 件數: 9 },
 ];
 
 for (const row of expected) test(`用「${row.範本}」開局，讀回 ${row.房間數} 個房間與 ${row.件數} 件陳設`, async () => {
@@ -137,6 +139,28 @@ test('改版前草稿保留住宅第一版的三件陳設；確認與讀回存�
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   const read = await f.worldRequest(undefined, saved.body.save.id);
   assert.deepEqual(f.placeIn(read.body.world, '原來的住處').objects.map(object => object.label).sort(), ['床', '小桌', '台燈'].sort());
+ } finally { f.close(); }
+});
+
+async function visitWorkplace(f, sceneName) {
+ const scene = await f.builtIn(sceneName);
+ const [employee, visitor] = await Promise.all([f.exampleCard('Kris'), f.exampleCard('Cass')]);
+ const world = await f.open({
+  places: [{ id: 'site', templateId: scene.id, version: scene.version, name: sceneName }],
+  characters: [employee, visitor].map(card => ({ templateId: card.id, version: card.version, placeId: 'site', roomId: scene.rooms[0].id, workplaceIds: card.id === employee.id ? ['site'] : [] })),
+ });
+ return { world, place: f.placeIn(world, sceneName) };
+}
+
+for (const [name, front, back, door] of [['便利商店', '賣場', '倉庫', '倉庫門'], ['餐館', '用餐區', '廚房', '廚房門']]) test(name + '的前場公開、後場限員工', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const { world, place } = await visitWorkplace(f, name);
+  assert.deepEqual(place.rooms.map(room => room.name), [front, back]);
+  assert.deepEqual(f.mayEnter(world, 'Cass', place), [true, true, false]);
+  assert.deepEqual(f.mayEnter(world, 'Kris', place), [true, true, true]);
+  assert.deepEqual(place.doors.map(item => [item.name, item.state]), [[door, 'open']]);
+  if (name === '餐館') assert.deepEqual(place.objects.find(object => object.label === '爐台')?.state, { 爐火: '關閉' });
  } finally { f.close(); }
 });
 
