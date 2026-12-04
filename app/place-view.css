@@ -7,8 +7,13 @@
 .place-view-switch button[aria-pressed="true"]{background:#35465f;color:#f2f6fb}
 .place-view-switch button:focus-visible,.place-character:focus-visible{outline:2px solid #e7c58f;outline-offset:2px}
 
-/* contain:inline-size 讓寬的場所在視窗內捲動，不把整頁撐寬。 */
-.place-map-viewport{contain:inline-size;overflow:auto;margin:.5rem 1rem 1rem;padding:72px 16px 28px;background:#0d141e;border:1px solid #2a3545;border-radius:.3rem}
+.place-map-tools{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 1rem}
+.place-map-tools button{padding:.35rem .7rem;border:1px solid #44536b;border-radius:.3rem;background:#1a2433;color:#e6edf6}
+.place-map-tools button:disabled{opacity:.55}
+.place-map-tools button:focus-visible{outline:2px solid #e7c58f}
+.place-map-viewport{position:relative;contain:inline-size;overflow:clip;touch-action:none;user-select:none;margin:.5rem 1rem 1rem;background:#0d141e;border:1px solid #2a3545;border-radius:.3rem;cursor:grab}
+.place-map-viewport:active{cursor:grabbing}
+.place-map-surface{position:absolute;top:0;left:0;transform-origin:0 0;padding:72px 16px 28px}
 .place-map{position:relative;flex:none}
 .place-room{position:absolute;box-sizing:border-box;border:4px solid #3b4a61;border-top-width:0;overflow:hidden;
   background-color:#3a2f27;
