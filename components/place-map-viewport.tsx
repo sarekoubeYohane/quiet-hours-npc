@@ -28,7 +28,11 @@ export default function PlaceMapViewport({ width, height, children }: { width: n
       setManual(null);
     }
     measure();
-    const observer = new ResizeObserver(measure);
+    if (!window.ResizeObserver) {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new window.ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, [width, height]);
