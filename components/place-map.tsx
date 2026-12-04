@@ -36,7 +36,7 @@ export default function PlaceMap({ world, layout, placeId, selected, onSelect, o
       {layout.rooms.map((room, index) => {
         const box = cellBox(room), floor = floorArt(room.floor), wall = wallArt(room.wall);
         return <div key={room.id} className="place-room" role="group" aria-label={room.name}
-          data-room-id={room.id} data-floor={index % 3} data-floor-art={floor?.code} data-wall-art={wall?.code}
+          data-room-id={room.id} data-outdoor={room.outdoor || undefined} data-floor={index % 3} data-floor-art={floor?.code} data-wall-art={wall?.code}
           style={{ ...box, ...roomArtStyle(box, floor, wall) } as CSSProperties}>
           <span className="place-room-name" aria-hidden="true">{room.name}</span>
         </div>;

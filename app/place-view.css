@@ -30,6 +30,8 @@
 .place-room[data-wall-art]{border-color:var(--wall-edge)}
 .place-room[data-wall-art]::before{height:var(--wall-height);background:var(--wall-image) calc(var(--art-x) - 4px) 100%/var(--wall-size) repeat-x;image-rendering:pixelated}
 .place-room[data-wall-art]::after{content:"";position:absolute;left:0;right:0;top:0;height:var(--wall-trim);background:var(--wall-image) calc(var(--art-x) - 4px) 0/var(--wall-size) repeat-x;image-rendering:pixelated}
+.place-room[data-outdoor]{border:0}
+.place-room[data-outdoor]::before,.place-room[data-outdoor]::after{content:none}
 .place-room-name{position:absolute;left:6px;top:4px;padding:0 6px;background:#101823cc;color:#d5deea;font-size:.75rem;line-height:1.5;border-radius:2px;white-space:nowrap}
 
 /* 門的門框沿著共用牆；敞開時看得見門檻，關閉時有門板，堵住時有交叉封條。 */

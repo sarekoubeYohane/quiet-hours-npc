@@ -3,7 +3,7 @@ import { worldDoors } from './world-configuration';
 
 export type Cell = { x: number; y: number };
 export type Rect = Cell & { w: number; h: number };
-export type RoomLayout = Rect & { id: string; name: string; floor?: string; wall?: string };
+export type RoomLayout = Rect & { id: string; name: string; floor?: string; wall?: string; outdoor?: boolean };
 
 type RoomLink = { id: string; name: string; regions: [string, string]; state: 'open' | 'closed' | 'blocked' };
 type Wall = { at: Cell; axis: 'vertical' | 'horizontal' };
@@ -49,7 +49,6 @@ function bounds(rooms: Rect[]) {
 export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[], origins?: ReadonlyMap<string, Cell>): RoomLayout[] {
   if (!rooms.length) return [];
   if (origins?.size) {
-    const automatic = arrangeRooms(rooms, links);
     const placed: RoomLayout[] = [];
     const remaining = new Set(rooms.map(room => room.id));
     function reserve(room: RoomLayout) {
@@ -62,7 +61,6 @@ export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[], origins?: R
       const origin = origins.get(room.id);
       if (origin) reserve({ ...room, ...origin });
     }
-    for (const room of automatic) if (remaining.has(room.id)) reserve(room);
     const pending = rooms.filter(room => remaining.has(room.id));
     const adjusted = fillGaps(placed, pending, links, true);
     return rooms.map(room => adjusted.get(room.id)!);
@@ -137,6 +135,14 @@ export function mapConnections(rooms: RoomLayout[], links: RoomLink[]): MapConne
   return links.map(link => {
     const [a, b] = link.regions.map(id => byId.get(id)!);
     const wall = sharedWall(a, b);
+    if (wall && a.outdoor && b.outdoor) {
+      // 步道連接兩側的邊界格中心。端點次序與 regions 一致，反向走時仍可沿原路返回。
+      const { x, y } = wall.at;
+      const points = [a, b].map(room => wall.axis === 'vertical'
+        ? { x: x + (room.x === x ? 0.5 : -0.5), y: Math.floor(y) + 0.5 }
+        : { x: Math.floor(x) + 0.5, y: y + (room.y === y ? 0.5 : -0.5) });
+      return { ...link, kind: 'path', points };
+    }
     if (wall) return { ...link, kind: 'door', ...wall };
     // 房間不重疊且在整數格上，沿格線與牆邊一定能抵達兩房的邊緣。
     const points = pathBetween(a, b, rooms, box, false) ?? pathBetween(a, b, rooms, box, true)!;

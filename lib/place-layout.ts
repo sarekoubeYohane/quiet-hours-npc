@@ -72,7 +72,8 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
   const rooms = arrangeRooms(regions.map(region => {
     const art = presentation.room(region.id);
     return { id: region.id, name: region.name, x: 0, y: 0, w: (art?.size ?? defaultRoom).w, h: placed.get(region.id)!.h,
-      ...(art?.floor ? { floor: art.floor } : {}), ...(art?.wall ? { wall: art.wall } : {}) };
+      ...(art?.floor ? { floor: art.floor } : {}), ...(art?.wall && !art.outdoor ? { wall: art.wall } : {}),
+      ...(art?.outdoor ? { outdoor: true } : {}) };
   }), links, origins);
 
   const objects = rooms.flatMap(room => placed.get(room.id)!.objects.map(item => ({ ...item, roomId: room.id, x: room.x + item.x, y: room.y + item.y })));
