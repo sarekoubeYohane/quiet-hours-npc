@@ -11,6 +11,9 @@ const expected = [
  { 範本: '餐館', 房間數: 2, 件數: 9 },
  { 範本: '辦公室', 房間數: 3, 件數: 13 },
  { 範本: '公園', 房間數: 2, 件數: 8 },
+ { 範本: 'Kris 的住處', 房間數: 1, 件數: 5 },
+ { 範本: 'Vera 的房間', 房間數: 1, 件數: 6 },
+ { 範本: '街角咖啡館', 房間數: 2, 件數: 9 },
 ];
 
 for (const row of expected) test(`用「${row.範本}」開局，讀回 ${row.房間數} 個房間與 ${row.件數} 件陳設`, async () => {
@@ -179,6 +182,54 @@ for (const name of ['辦公室', '公園']) test(name + '的建築許可、分�
   assert.deepEqual(links.sort(), expected.map(([door, ...names]) => [door, 'open', ...names.sort()]).sort());
   const switched = place.objects.filter(object => Object.keys(object.state).length);
   assert.deepEqual(switched.map(object => [object.label, object.state]), [[name === '公園' ? '路燈' : '投影機', { 電源: '關閉' }]]);
+ } finally { f.close(); }
+});
+
+test('用範例開始後各人可進入其住處與起點，咖啡館前台公開、儲藏室限員工', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const start = await f.apiRequest('/api/opening-drafts', { id: crypto.randomUUID(), version: 0, example: 'corner-cafe' });
+  assert.equal(start.status, 200);
+  const draft = start.body.draft;
+  const saved = await f.apiRequest('/api/saves', { id: crypto.randomUUID(), draftId: draft.id, draftVersion: draft.version });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const world = (await f.worldRequest(undefined, saved.body.save.id)).body.world;
+  const kris = f.placeIn(world, 'Kris 的住處'), vera = f.placeIn(world, 'Vera 的房間'), cafe = f.placeIn(world, '街角咖啡館');
+  assert.deepEqual(kris.objects.map(o => o.label).sort(), ['床', '矮桌', '立燈', '書架', '衣櫃'].sort());
+  assert.deepEqual(vera.objects.map(o => o.label).sort(), ['床', '工作桌', '布料架', '梳妝鏡', '衣櫃', '檯燈'].sort());
+  const inRoom = name => cafe.objects.filter(o => o.region === cafe.rooms.find(room => room.name === name).id).map(o => o.label).sort();
+  assert.deepEqual(inRoom('前台'), ['吧台', '咖啡機', '收銀機', '靠窗雙人桌', '角落雙人桌', '展示櫃'].sort());
+  assert.deepEqual(inRoom('儲藏室'), ['層架', '備品箱', '清潔用具櫃'].sort());
+  assert.deepEqual(cafe.doors.map(o => [o.name, o.state]), [['儲藏室門', 'open']]);
+  const switches = [...kris.objects, ...vera.objects, ...cafe.objects].filter(o => Object.keys(o.state).length);
+  assert.deepEqual(Object.fromEntries(switches.map(o => [o.label, o.state])), { 立燈: { 電源: '開啟' }, 檯燈: { 電源: '關閉' } });
+  for (const actor of world.characters) {
+   const livesWithKris = ['Cass','Kris'].includes(actor.name);
+   assert.deepEqual(f.mayEnter(world, actor.name, kris), [livesWithKris, livesWithKris]);
+   assert.deepEqual(f.mayEnter(world, actor.name, vera), [actor.name === 'Vera', actor.name === 'Vera']);
+   assert.deepEqual(f.mayEnter(world, actor.name, cafe), [true, true, actor.name === '店主']);
+  }
+ } finally { f.close(); }
+});
+
+test('從保存的第一版範例讀回世界，更新的內建陳設不會補進原存檔', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const start = await f.apiRequest('/api/opening-drafts', { id: crypto.randomUUID(), version: 0, example: 'corner-cafe' });
+  const { body, sources } = start.body.draft;
+  const oldId = crypto.randomUUID();
+  const oldScenes = sources.scenes.map(({ access, ...old }) => ({ ...old, version: 1, objects: [] }));
+  body.city.places = body.city.places.map(place => ({ ...place, version: 1 }));
+  f.db.prepare('INSERT INTO opening_drafts (owner,id,version,body,sources,candidate,last_request) VALUES (?,?,?,?,?,?,?)')
+   .run(f.context.owner, oldId, 1, JSON.stringify(body), JSON.stringify({ ...sources, scenes: oldScenes }), '{"preview":{"issues":[]}}', '{}');
+  body.city.places[0].name = '原本的家';
+  const ready = await f.apiRequest('/api/opening-drafts', { id: oldId, version: 1, body });
+  assert.equal(ready.status, 200, JSON.stringify(ready.body));
+  const saved = await f.apiRequest('/api/saves', { id: crypto.randomUUID(), draftId: oldId, draftVersion: ready.body.draft.version });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  await f.openWith('街角咖啡館', '新開的店');
+  const world = (await f.worldRequest(undefined, saved.body.save.id)).body.world;
+  for (const place of body.city.places) assert.deepEqual(f.placeIn(world, place.name).objects, []);
  } finally { f.close(); }
 });
 

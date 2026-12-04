@@ -3,14 +3,6 @@ import { test } from 'node:test';
 import { builtInSceneFixture } from './support/built-in-scene-fixture.mjs';
 import { objectRuleViolations } from './support/scene-object-rules.mjs';
 
-// 尚未補齊陳設的既有內建範本（#443）。各自的票完成時從這裡移除；
-// 清單裡的範本一旦符合原則，下面的測試會失敗，提醒把它移出清單。
-const pendingObjectRules = {
- 'example-kris-home': 'Kris 的住處：#448 補陳設',
- 'example-vera-home': 'Vera 的房間：#448 補陳設',
- 'example-cafe': '街角咖啡館：#448 補陳設',
-};
-
 const builtIns = async f => (await f.library()).scenes.filter(scene => scene.shared);
 
 test('每個內建範本都通過與自建範本相同的保存驗證', async () => {
@@ -42,12 +34,7 @@ test('內建範本符合物件原則：每間房 3 到 6 件、總數不超過 2
  const f = await builtInSceneFixture();
  try {
   const scenes = await builtIns(f);
-  for (const scene of scenes) {
-   const violations = objectRuleViolations(scene);
-   if (Object.hasOwn(pendingObjectRules, scene.id)) assert.notDeepEqual(violations, [], scene.name + ' 已符合物件原則，請把它從 pendingObjectRules 移除');
-   else assert.deepEqual(violations, [], scene.name);
-  }
-  for (const id of Object.keys(pendingObjectRules)) assert.ok(scenes.some(scene => scene.id === id), '例外清單裡的 ' + id + ' 已不是內建範本，請移除');
+  for (const scene of scenes) assert.deepEqual(objectRuleViolations(scene), [], scene.name);
  } finally { f.close(); }
 });
 
