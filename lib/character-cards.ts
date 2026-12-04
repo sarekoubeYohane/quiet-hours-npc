@@ -4,6 +4,10 @@ export const cardAttributeLabels = { strength:'力量', endurance:'耐力', dext
 export const cardAttributeNames = Object.keys(cardAttributeLabels) as (keyof typeof cardAttributeLabels)[];
 export type CardAttribute = keyof typeof cardAttributeLabels;
 export type CardValues = Record<CardAttribute, number>;
+export const cardAppearanceLabels = { cass: 'Cass', vera: 'Vera', kris: 'Kris', owner: '店主' } as const;
+export type CardAppearance = keyof typeof cardAppearanceLabels;
+export const isCardAppearance = (value: unknown): value is CardAppearance =>
+ typeof value === 'string' && Object.hasOwn(cardAppearanceLabels, value);
 export type CardFormation = {
   version:'character-card-v1'; attributeVersion:2; values:CardValues; initialTotal:number; minimums:CardValues;
   capacity:number; needTraits:NeedTraits;
@@ -14,7 +18,7 @@ export type CharacterCard = {
  id:string;version:1;fields:CharacterTemplateFields;formationVersion:'character-card-v1';attributeVersion:2;
  values:CardValues;initialTotal:number;minimums:CardValues;capacity:number;needTraits:NeedTraits;
  /** Account cards record their draft; built-in examples (lib/example-content.ts) have no draft and are marked shared. */
- sourceDraftId?:string;shared?:true;
+ sourceDraftId?:string;shared?:true;appearanceKey?:CardAppearance;
 };
 export function publicFormation(value:CardFormation):CardFormation {
  const {version,attributeVersion,values,initialTotal,minimums,capacity,needTraits}=value;

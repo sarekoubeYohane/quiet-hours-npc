@@ -107,6 +107,8 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 `node tooling/verification/browser-opening-city-map-467.mjs` 使用真實開局頁與觀察頁，拖曳兩個場所、重開草稿，再確認第 0 回合的方位與道路分鐘。瀏覽器路徑可用 `CHROMIUM_EXECUTABLE` 指定。
 俯視圖移動雛形（#466）可執行 `node tooling/verification/browser-place-walk-466.mjs`。它在實際 Chromium 載入 `PixelWorld` 並回放前後世界快照，逐幀核對人物與持有物的位置、穿門、經過戶外小路、關門時的透明度、減少動態與切換清單。輸出每例的實際耗時與畫格數；`CHROMIUM_EXECUTABLE` 可指定本機瀏覽器。
 
+`node tooling/verification/browser-card-appearance-478.mjs` 在一次性本機帳號用受控模型形成建角草稿，經瀏覽器選圖並重開、完成人物卡、核對開局頭像，再於新世界的場所與人物檔案核對同一角色的圖片。
+
 `tooling/verification/` 有約 105 個 `browser*.mjs` Playwright runner，用真的 `WorldApp`、API handler 與 SQLite，模型以 fixture 取代。除了 `browser-built-navigation.mjs`（即 `pnpm test:built-navigation`，需先 `pnpm build:production`）之外都是手動執行，不在 CI 內。
 
 核對開局（#367）：`node tooling/verification/browser-opening-review-367.mjs` 從玩家選人進入核對，逐一修改人物起點、物件、道路與關係，核對還原的鍵盤焦點與捲動位置。重新開啟草稿後才確認建立第 0 回合。

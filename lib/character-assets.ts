@@ -12,7 +12,7 @@ export const characterAssets: Record<string, CharacterAsset> = Object.fromEntrie
   }]),
 );
 const byKey = (key: string | undefined) => key && Object.hasOwn(characterAssets, key) ? characterAssets[key] : undefined;
-/** World character ID first, then the card ID (`profileSource.id`); built-in example cards map back to the original artwork keys. */
-export function assetsForCharacter(id: string, sourceId?: string): CharacterAsset | undefined {
-  return byKey(id) ?? byKey(sourceId) ?? byKey(sourceId && Object.hasOwn(exampleCardAssetKeys, sourceId) ? exampleCardAssetKeys[sourceId] : undefined);
+/** An author's selected look takes precedence. Legacy characters and example cards retain their original artwork. */
+export function assetsForCharacter(id: string, sourceId?: string, appearanceKey?: string): CharacterAsset | undefined {
+  return byKey(appearanceKey) ?? byKey(id) ?? byKey(sourceId) ?? byKey(sourceId && Object.hasOwn(exampleCardAssetKeys, sourceId) ? exampleCardAssetKeys[sourceId] : undefined);
 }
