@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "byKind": {},
   "objects": {
     "bed-single": {
       "src": "/scene-assets/batch-1/bed_single.png",
