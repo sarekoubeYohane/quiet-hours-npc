@@ -402,12 +402,15 @@ test('registered runtime kinds use the catalogue image and footprint, including 
   assert.equal(byId('opening-object').art, undefined);
 });
 
-test('changing only a scene layout produces the same opening arrangement model messages', () => {
+test('changing the room layout, city positions and card appearance together leaves opening model messages identical', () => {
   const task = load('opening-arrangement-model').openingArrangementTask;
   const apartment = load('built-in-scenes').builtInSceneTemplates[0];
   const { presentation, ...story } = apartment;
-  const draft = { body: { description: '試住', city: { places: [], characters: [] } }, sources: { cards: [], scenes: [story] } };
+  const card = load('example-content').exampleCharacterCards[0];
+  const draft = { body: { description: '試住', city: { places: [], characters: [] } }, sources: { cards: [card], scenes: [story] } };
   const before = task(draft).messages;
+  draft.body.mapPositions = [{ placeId: 'home', x: 30, y: 40 }];
+  draft.sources.cards = [{ ...card, appearanceKey: 'vera' }];
   draft.sources.scenes = [{ ...story, presentation }];
   assert.deepEqual(task(draft).messages, before);
 });

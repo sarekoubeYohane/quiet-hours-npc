@@ -18,7 +18,7 @@
 
 ### `adr/`
 
-12 份，狀態都是 accepted。編號有兩個 `0002`（`activity-rules-and-lifecycle`、`bounded-activity-outcomes`），沒有 0010、0011 與 0013–0017。0018 修訂了 0005、0007、0009、0012 中針對舊規則世界的相容條款，各份文末有對應的修訂段落。
+[0020：觀察頁由已提交的世界狀態產生圖像](adr/0020-world-presentation.md) 記錄範本擺設、開局節點位置、人物外觀與世界的資料邊界。各份決策的狀態見文件開頭。編號有兩個 `0002`（`activity-rules-and-lifecycle`、`bounded-activity-outcomes`），沒有 0010、0011 與 0013–0017。0018 修訂了 0005、0007、0009、0012 中針對舊規則世界的相容條款，各份文末有對應的修訂段落。
 
 ### `design/`
 
