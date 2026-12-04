@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import fixture from '../../tests/fixtures/world-configuration.cjs';
@@ -16,9 +17,9 @@ const { outputFiles } = await esbuild.build({
       createRoot(document.querySelector('main')).render(<Fixture/>);`,
     loader: 'tsx', resolveDir: process.cwd(),
   },
-  bundle: true, write: false, jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+  alias: { '@': resolve('.') }, bundle: true, write: false, jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
 });
-const css = await readFile('app/place-view.css', 'utf8');
+const css = (await Promise.all(['app/city-map.css', 'app/place-view.css'].map(path => readFile(path, 'utf8')))).join('\n');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, reducedMotion: 'reduce' });

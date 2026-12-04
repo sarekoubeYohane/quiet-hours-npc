@@ -104,6 +104,15 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 ## 瀏覽器驗證
 
+下列場景驗收腳本可用 `CHROMIUM_EXECUTABLE` 指定本機 Chromium。需要開局的腳本使用暫存帳號和 SQLite。
+
+| 核對行為 | 指令 |
+| --- | --- |
+| 首次顯示與重新切回時自動全景、滑鼠拖曳、雙指縮放、從城市節點更換場所 | `node tooling/verification/browser-place-camera-442.mjs` |
+| 私人範本的家具圖、翻轉、格數、房間重疊提示與既有世界重新整理 | `node tooling/verification/browser-scene-presentation-465.mjs` |
+| 公園步道、無牆分區，切回室內後同一存檔的房門與矮牆 | `node tooling/verification/browser-park-480.mjs` |
+| 測試記憶體內登記種類後，新物件和分割物顯圖；未登記的種類顯示通用圖 | `node tooling/verification/browser-runtime-kind-art-486.mjs` |
+
 `node tooling/verification/browser-opening-city-map-467.mjs` 使用真實開局頁與觀察頁，拖曳兩個場所、重開草稿，再確認第 0 回合的方位與道路分鐘。瀏覽器路徑可用 `CHROMIUM_EXECUTABLE` 指定。
 
 俯視圖移動（#466、#479）可執行 `node tooling/verification/browser-place-walk-466.mjs`。它在實際 Chromium 載入 `PixelWorld` 並回放前後世界快照，逐幀核對穿門、小路、關門淡出淡入、人物及持有物、減少動態與切換檢視。三筆連續移動檢查人物逐一出發及同一人物再次出發，長路徑檢查動畫時長為兩秒且途中穿門。輸出包括畫格數與實際觀察耗時。`CHROMIUM_EXECUTABLE` 可指定本機瀏覽器。
