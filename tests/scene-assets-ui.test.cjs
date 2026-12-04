@@ -327,6 +327,21 @@ test('reopening an existing place reads the latest private template art, and a s
   assert.equal(JSON.stringify(world), before);
 });
 
+test('an automatic room keeps its door to a custom-sized room when only its neighbour has a saved position', async () => {
+  const { world, place, roomId } = await apartmentWorld();
+  const source = world.configuration.sceneSources[place];
+  source.shared = false;
+  const template = { id: source.id, shared: false, objects: [],
+    presentation: { rooms: { studio: { size: { w: 8, h: 7 }, origin: { x: 10, y: 9 } } } } };
+  const { placeLayout } = load('place-layout');
+  const layout = placeLayout(world, place, [template]);
+  const studio = layout.rooms.find(room => room.id === roomId('studio'));
+  assert.deepEqual([studio.x, studio.y, studio.w, studio.h], [10, 9, 8, 7]);
+  assert.equal(layout.connections.length, 1);
+  assert.equal(layout.connections[0].kind, 'door');
+  assert.deepEqual(placeLayout(world, place, [template]), layout);
+});
+
 test('changing only a scene layout produces the same opening arrangement model messages', () => {
   const task = load('opening-arrangement-model').openingArrangementTask;
   const apartment = load('built-in-scenes').builtInSceneTemplates[0];

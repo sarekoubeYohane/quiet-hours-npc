@@ -8,12 +8,12 @@ export const maxRoomOrigin = 128;
 export const maxRoomSide = 32;
 const side = z.number().int().min(2).max(maxRoomSide);
 const originAxis = z.number().int().min(0).max(maxRoomOrigin);
+const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/);
 const roomArt = z.object({
-  floor: z.string().optional(), wall: z.string().optional(),
+  floor: identifier.optional(), wall: identifier.optional(),
   size: z.object({ w: side, h: side }).strict().optional(),
   origin: z.object({ x: originAxis, y: originAxis }).strict().optional(),
 }).strict();
-const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/);
 const cell = z.object({ x: z.number().int().safe(), y: z.number().int().safe() }).strict();
 export const presentationSchema = z.object({
   rooms: z.record(identifier, roomArt).optional(),
