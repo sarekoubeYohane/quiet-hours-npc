@@ -1,8 +1,14 @@
 import { observedEventText } from './observed-activity';
-import type { Character, WorldEvent } from './world';
+import type { Character, World, WorldEvent } from './world';
 import { worldRegions } from './world-configuration';
 
 export type Point = { x: number; y: number };
+export function replayEvents(before: World, world: World): WorldEvent[] {
+  if (before.contextId !== world.contextId || before.turn > world.turn) return [];
+  const known = new Set(before.events.map(event => event.id));
+  const fresh = world.events.filter(event => !known.has(event.id) && world.characters.some(person => person.id === event.actor));
+  return fresh.length <= 12 ? fresh : [];
+}
 export const spriteIndex: Record<string, number> = { cass: 0, vera: 1, kris: 2, owner: 3 };
 const spots: Record<string, Point[]> = {
   'kris-home': [{ x: 28, y: 28 }, { x: 32, y: 25 }, { x: 36, y: 28 }, { x: 23, y: 28 }],
