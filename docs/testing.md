@@ -67,6 +67,7 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 測試以 `load('route')`、`load('store')`、`load('world')` 取得模組。因此：
 
 - `transpileModule` 不做型別檢查，型別錯誤只有 `pnpm typecheck` 抓得到。
+- `lib/` 內 `import x from '@/public/….json'` 會被改成以絕對路徑載入原檔（例如 `lib/scene-assets.ts` 的素材清單）。
 - 真正的 `lib/store.ts` 與 `lib/auth.ts` 在這個 runner 內沒有被執行，只在 `run-auth.mjs`、workerd 測試與 `.mjs` harness 被測到。
 
 **`.mjs` 測試**各自起 harness：`tests/support/character-api-fixture.mjs`（esbuild 打包真 route）、`tooling/verification/real-route-runtime.mjs`（真 vite 與 vinext server 加 SQLite 檔）、`*-workerd.test.mjs`（Miniflare）。介面測試用 happy-dom 載入 `components/world-app.tsx`。

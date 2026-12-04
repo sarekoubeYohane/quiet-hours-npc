@@ -1,8 +1,9 @@
 import type { World } from './world';
+import { objectArt, placePresentation, type PlacePresentation } from './scene-assets';
 import { worldRegions } from './world-configuration';
 
-// 場所配置的純投影（#434、#438、#439）：只讀世界，算出一個場所在俯視格子上的房間矩形、人物格子、
-// 物件格子，以及誰持有哪些物件。
+// 場所配置的純投影（#434、#438、#439、#451）：只讀世界，算出一個場所在俯視格子上的房間矩形、人物格子、
+// 物件格子（含佔格與是否擋路），以及誰持有哪些物件。房間與物件用哪張圖也在這裡帶出代號，圖本身登記在素材清單。
 // 呈現資料不寫回世界、不經世界效果、不進 NPC 輸入；同一個世界狀態每次算出相同結果。
 
 // 以下數值都是暫定的，素材試拼後才定案（#434 待釐清）；要調整只改這裡。
@@ -12,11 +13,13 @@ const roomsPerRow = 3;
 
 export type Cell = { x: number; y: number };
 export type Rect = Cell & { w: number; h: number };
-export type RoomLayout = Rect & { id: string; name: string };
+// floor、wall：地板與牆的素材代號（#451）；沒有就用程式畫的通用地板與矮牆。
+export type RoomLayout = Rect & { id: string; name: string; floor?: string; wall?: string };
 // holding：這個人物持有的物件代號（#439）。被持有的物件不佔格，畫在持有者身上。
 export type CharacterCell = Cell & { id: string; roomId: string; holding: string[] };
-// 放在房間地上的物件，一律單格、不擋路（#439）；佔格大小與擋路要等圖庫登記（#451）。
-export type ObjectCell = Cell & { id: string; roomId: string };
+// 放在房間地上的物件（#439）。x、y 是佔格的左上角，w、h 是佔格的寬與深；blocking 是擋不擋路；
+// art 是素材代號（#451）。沒有對應素材的物件是單格、不擋路、沒有 art，畫面用通用替代圖。
+export type ObjectCell = Rect & { id: string; roomId: string; blocking: boolean; art?: string };
 export type PlaceLayout = { cols: number; rows: number; rooms: RoomLayout[]; characters: CharacterCell[]; objects: ObjectCell[] };
 
 // 格子座標換成畫面位置只在這裡做。日後若改成斜角，換這個函式與牆的畫法即可（#434 視角決定）。
@@ -58,27 +61,58 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
     else holding.set(object.holder, [...(holding.get(object.holder) ?? []), object.id]);
   }
 
+  // 每個房間先排好物件再決定高度：人物與物件放不下時房間往下加大，不讓任何一個重疊或消失。
+  const presentation = placePresentation(world, placeId);
+  const placed = new Map(regions.map(region => [region.id, placeRoomObjects(floor.get(region.id)!, occupants.get(region.id)!.length, presentation, region.id)]));
+
   const rooms: RoomLayout[] = [];
   let x = 0, y = 0, rowHeight = 0, cols = 0;
   regions.forEach((region, index) => {
     if (index && index % roomsPerRow === 0) { x = 0; y += rowHeight; rowHeight = 0; }
-    // 人物與物件加起來放不下時房間往下加大，不讓任何一個重疊或消失。
-    const h = Math.max(defaultRoom.h, Math.ceil((occupants.get(region.id)!.length + floor.get(region.id)!.length) / defaultRoom.w));
-    rooms.push({ id: region.id, name: region.name, x, y, w: defaultRoom.w, h });
+    const h = placed.get(region.id)!.h, art = presentation.room(region.id);
+    rooms.push({ id: region.id, name: region.name, x, y, w: defaultRoom.w, h, ...(art?.floor ? { floor: art.floor } : {}), ...(art?.wall ? { wall: art.wall } : {}) });
     x += defaultRoom.w; rowHeight = Math.max(rowHeight, h); cols = Math.max(cols, x);
   });
 
-  // 物件先佔格，人物站剩下的空格。物件依世界內的保存順序（也就是產生的先後）排，
-  // 執行中新產生的物件排在最後、放進空格，不會把原有的物件擠到別格。
-  const objects = rooms.flatMap(room => {
-    const cells = objectCells(room);
-    return floor.get(room.id)!.map((id, index) => ({ id, roomId: room.id, ...cells[index] }));
-  });
-  const taken = new Set(objects.map(key));
+  const objects = rooms.flatMap(room => placed.get(room.id)!.objects.map(item => ({ ...item, roomId: room.id, x: room.x + item.x, y: room.y + item.y })));
+  // 人物站剩下的空格；家具佔用的每一格都不站人（多格的家具也一樣）。
+  const taken = new Set(objects.flatMap(footprintCells).map(key));
   const characters = rooms.flatMap(room => {
     const cells = standingCells(room).filter(cell => !taken.has(key(cell)));
     // 人物依代號排序，世界內人物的保存順序不影響誰站哪一格。
     return [...occupants.get(room.id)!].sort(byId).map((id, index) => ({ id, roomId: room.id, ...cells[index], holding: [...(holding.get(id) ?? [])].sort(byId) }));
   });
   return { cols, rows: y + rowHeight, rooms, characters, objects };
+}
+
+const footprintCells = (rect: Rect): Cell[] => Array.from({ length: rect.w * rect.h }, (_, index) => ({ x: rect.x + (index % rect.w), y: rect.y + Math.floor(index / rect.w) }));
+
+// 排一個房間裡放在地上的物件，座標相對於房間左上角。佔格與是否擋路來自素材清單；沒有對應素材的物件是單格、不擋路。
+// 範本指定了格子、而且還在原房間的物件先放到指定的格子；其餘依世界內的保存順序（也就是產生的先後）放進空格，
+// 所以執行中新產生的物件排在最後，不會把原有的物件擠到別格。放不下、或剩下的空格不夠人物站時，房間加高一列重排。
+function placeRoomObjects(ids: string[], people: number, presentation: PlacePresentation, regionId: string) {
+  const items = ids.map(id => {
+    const spec = presentation.object(id), art = objectArt(spec?.art);
+    return {
+      id, w: Math.min(art?.footprint.w ?? 1, defaultRoom.w), h: art?.footprint.h ?? 1, blocking: art?.blocking ?? false,
+      ...(art ? { art: art.code } : {}),
+    };
+  });
+  const fixed = (id: string) => { const spec = presentation.object(id); return spec?.regionId === regionId ? spec.cell : undefined; };
+  const area = items.reduce((sum, item) => sum + item.w * item.h, 0);
+  for (let h = Math.max(defaultRoom.h, Math.ceil((people + area) / defaultRoom.w)); ; h++) {
+    const room = { x: 0, y: 0, w: defaultRoom.w, h }, taken = new Set<string>(), at = new Map<string, Cell>();
+    const fits = (item: { w: number; h: number }, cell: Cell) => cell.x >= 0 && cell.y >= 0 && cell.x + item.w <= room.w && cell.y + item.h <= room.h
+      && footprintCells({ ...cell, w: item.w, h: item.h }).every(part => !taken.has(key(part)));
+    const put = (item: typeof items[number], cell: Cell) => { at.set(item.id, cell); for (const part of footprintCells({ ...cell, w: item.w, h: item.h })) taken.add(key(part)); };
+    for (const item of items) { const cell = fixed(item.id); if (cell && fits(item, cell)) put(item, cell); }
+    const anchors = objectCells(room);
+    for (const item of items) {
+      if (at.has(item.id)) continue;
+      const cell = anchors.find(anchor => fits(item, anchor));
+      if (cell) put(item, cell);
+    }
+    if (at.size < items.length || room.w * h - taken.size < people) continue;
+    return { h, objects: items.map(item => ({ ...item, ...at.get(item.id)! })) };
+  }
 }

@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { createRequire } from 'node:module';
@@ -16,6 +16,8 @@ try {
     const result = ts.transpileModule(await readFile(source, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } });
     const code = result.outputText.replace(/require\("(?:@\/lib\/|\.\/)([^"/]+)"\)/g, 'require("./$1.cjs")')
       .replace('require("@/app/api/world/route")', 'require("./route.cjs")')
+      // 素材清單等 public/ 下的 JSON 留在原處，改成絕對路徑載入；轉譯後的程式以 .default 取用預設匯入。
+      .replace(/require\("@\/public\/([^"]+)"\)/g, (_, file) => `({ default: require(${JSON.stringify(resolve('public', file))}) })`)
       .replace('require("cloudflare:workers")', 'require("./cloudflare-workers.cjs")')
       .replace('require("zod")', `require(${JSON.stringify(require.resolve('zod'))})`);
     await writeFile(join(directory, `${output}.cjs`), code);
@@ -89,7 +91,7 @@ try {
     } }; } }; } });
   `);
   const allTests = [
-    'tests/opening-resources.test.cjs','tests/controlled-feelings-api.test.cjs','tests/emotion-regulation-api.test.cjs','tests/mental-results-api.test.cjs','tests/mental-process-api.test.cjs','tests/mental-experiences-api.test.cjs','tests/mental-energy-api.test.cjs','tests/pursuit-capacity-api.test.cjs', 'tests/pursuit-arrangements-api.test.cjs', 'tests/pursuit-selection-api.test.cjs', 'tests/pursuits-api.test.cjs', 'tests/memory-selection-contract-api.test.cjs', 'tests/model-contract-api.test.cjs', 'tests/costs-api.test.cjs', 'tests/budgets-api.test.cjs', 'tests/recovery-ui.test.cjs', 'tests/recall-api.test.cjs', 'tests/cognition-api.test.cjs', 'tests/maintenance-api.test.cjs', 'tests/memory-api.test.cjs', 'tests/operations-api.test.cjs', 'tests/false-perception-api.test.cjs', 'tests/active-perception-api.test.cjs', 'tests/attention-api.test.cjs', 'tests/perception-api.test.cjs', 'tests/world-configuration-api.test.cjs', 'tests/world-configuration-ui.test.cjs', 'tests/observation-log-ui.test.cjs','tests/place-view-ui.test.cjs','tests/place-items-ui.test.cjs', 'tests/analysis-navigation-ui.test.cjs', 'tests/bound-analysis-navigation-ui.test.cjs', 'tests/activities.test.cjs', 'tests/intents.test.cjs', 'tests/continue-api.test.cjs', 'tests/owner-control-api.test.cjs', 'tests/takeover-api.test.cjs', 'tests/conflict-api.test.cjs', 'tests/d20-api.test.cjs', 'tests/environment-api.test.cjs'];
+    'tests/opening-resources.test.cjs','tests/controlled-feelings-api.test.cjs','tests/emotion-regulation-api.test.cjs','tests/mental-results-api.test.cjs','tests/mental-process-api.test.cjs','tests/mental-experiences-api.test.cjs','tests/mental-energy-api.test.cjs','tests/pursuit-capacity-api.test.cjs', 'tests/pursuit-arrangements-api.test.cjs', 'tests/pursuit-selection-api.test.cjs', 'tests/pursuits-api.test.cjs', 'tests/memory-selection-contract-api.test.cjs', 'tests/model-contract-api.test.cjs', 'tests/costs-api.test.cjs', 'tests/budgets-api.test.cjs', 'tests/recovery-ui.test.cjs', 'tests/recall-api.test.cjs', 'tests/cognition-api.test.cjs', 'tests/maintenance-api.test.cjs', 'tests/memory-api.test.cjs', 'tests/operations-api.test.cjs', 'tests/false-perception-api.test.cjs', 'tests/active-perception-api.test.cjs', 'tests/attention-api.test.cjs', 'tests/perception-api.test.cjs', 'tests/world-configuration-api.test.cjs', 'tests/world-configuration-ui.test.cjs', 'tests/observation-log-ui.test.cjs','tests/place-view-ui.test.cjs','tests/place-items-ui.test.cjs', 'tests/scene-assets-ui.test.cjs', 'tests/analysis-navigation-ui.test.cjs', 'tests/bound-analysis-navigation-ui.test.cjs', 'tests/activities.test.cjs', 'tests/intents.test.cjs', 'tests/continue-api.test.cjs', 'tests/owner-control-api.test.cjs', 'tests/takeover-api.test.cjs', 'tests/conflict-api.test.cjs', 'tests/d20-api.test.cjs', 'tests/environment-api.test.cjs'];
   // Pass test file paths as arguments to run a subset; the default runs everything.
   allTests.push('tests/personal-needs-api.test.cjs');
   allTests.push('tests/activity-lifecycle-api.test.cjs', 'tests/activity-semantics-api.test.cjs', 'tests/activity-time-api.test.cjs', 'tests/activity-time-limit-api.test.cjs', 'tests/routine-first-approval-api.test.cjs', 'tests/routine-sharing-api.test.cjs', 'tests/routine-obstacles-api.test.cjs', 'tests/routine-api.test.cjs', 'tests/tea-api.test.cjs', 'tests/free-actions-api.test.cjs', 'tests/acceptance-scene-api.test.cjs', 'tests/adjudication-failure-api.test.cjs');
