@@ -8,6 +8,7 @@ import type { World } from '@/lib/world';
 import { PixelSprite } from './pixel-sprite';
 import { PlaceItem } from './place-item';
 import { PlaceConnection } from './place-connection';
+import { usePlaceWalk } from './use-place-walk';
 
 // 場所的俯視圖（#438、#439、#451）：房間、物件與人物都是 DOM 元素，位置全部來自場所配置的投影。
 // 房間有登記素材時地板與矮牆用素材清單的圖，沒有就由樣式畫出通用的地板與矮牆。
@@ -24,12 +25,13 @@ function roomArtStyle(box: { left: number; top: number }, floor?: FloorArt, wall
   };
 }
 
-export default function PlaceMap({ world, layout, selected, onSelect }: {
-  world: World; layout: PlaceLayout; selected: string; onSelect: (id: string) => void;
+export default function PlaceMap({ world, layout, placeId, selected, onSelect, onPlayingChange }: {
+  world: World; layout: PlaceLayout; placeId: string; selected: string; onSelect: (id: string) => void; onPlayingChange?: (playing: boolean) => void;
 }) {
+  const map = usePlaceWalk(world, layout, placeId, onPlayingChange);
   const size = cellBox({ x: 0, y: 0, w: layout.cols, h: layout.rows });
   return <div className="place-map-viewport">
-    <div className="place-map" data-place-map style={{ width: size.width, height: size.height }}>
+    <div ref={map} className="place-map" data-place-map style={{ width: size.width, height: size.height }}>
       {layout.rooms.map((room, index) => {
         const box = cellBox(room), floor = floorArt(room.floor), wall = wallArt(room.wall);
         return <div key={room.id} className="place-room" role="group" aria-label={room.name}

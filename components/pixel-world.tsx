@@ -7,7 +7,7 @@ import { type World, type WorldEvent, timeLabel } from '@/lib/world';
 import { worldDoors, worldLocations, worldRegions } from '@/lib/world-configuration';
 import PlaceScene from './place-scene';
 import { PixelSprite } from './pixel-sprite';
-import { bubbleText, characterRegion, position, walkRoute, type Point } from '@/lib/pixel-scene';
+import { bubbleText, characterRegion, position, replayEvents, walkRoute, type Point } from '@/lib/pixel-scene';
 
 export default function PixelWorld({ world, selected, onSelect, onPlayingChange }: {
   world: World; selected: string; onSelect: (id: string) => void; onPlayingChange: (playing: boolean) => void;
@@ -25,8 +25,7 @@ export default function PixelWorld({ world, selected, onSelect, onPlayingChange 
   useEffect(() => {
     const before = previous.current;
     previous.current = world;
-    const ids = new Set(before.events.map(e => e.id));
-    const events = world.events.filter(e => !ids.has(e.id) && world.characters.some(c => c.id === e.actor));
+    const events = replayEvents(before, world);
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,7 +34,8 @@ export default function PixelWorld({ world, selected, onSelect, onPlayingChange 
       setDuration(0); setPoints(Object.fromEntries(world.characters.map(c => [c.id, position(c)])));
       setActive(null); setWalking(''); setPlaying(false); callback.current(false);
     };
-    if (world.configuration || !events.length || document.visibilityState === 'hidden' || before.turn > world.turn || events.length > 12) { settle(); return; }
+    if (world.configuration) return;
+    if (!events.length || document.visibilityState === 'hidden') { settle(); return; }
     const hidden = () => { if (document.visibilityState === 'hidden') { cancelled = true; if (timer) clearTimeout(timer); settle(); } };
     document.addEventListener('visibilitychange', hidden);
     const replay = async () => {
@@ -95,7 +95,7 @@ export default function PixelWorld({ world, selected, onSelect, onPlayingChange 
       })}
       <span className="map-playback">{playing ? <MessageCircle size={14}/> : <Pause size={14}/>} {playing ? `${actor?.name || ''} 的行動` : '點角色查看狀態'}</span>
     </div>}
-    {world.configuration ? <PlaceScene key={world.contextId} world={world} selected={selected} onSelect={onSelect}/> : <>
+    {world.configuration ? <PlaceScene key={world.contextId} world={world} selected={selected} onSelect={onSelect} onPlayingChange={onPlayingChange}/> : <>
       <div className="map-door-status">{doors.map(door => <span key={door.id}>{door.name}：{world.scene?.doors[door.id] === 'closed' ? '關閉' : '開啟'}（{door.regions.map(id => regions.find(region => region.id === id)?.name || id).join(' ↔ ')}）</span>)}<span>分區邊界為示意；角色位置與門狀態來自世界。</span></div>
       <div className="pixel-locations">{places.map(place => <div className="pixel-location" key={place.id}><h2>{place.name}</h2><div>{world.characters.filter(c => c.location === place.id).map(c => <button key={c.id} onClick={() => onSelect(c.id)} aria-pressed={selected === c.id} className={selected === c.id ? 'active' : ''}><span style={{background:c.color}}/><strong>{c.name}</strong><small>{regions.find(region => region.id === characterRegion(c))?.name || c.location} · {observedActivityStatus(world, c)}</small></button>)}{!world.characters.some(c => c.location === place.id) && <span className="empty-place">此刻沒有人</span>}</div></div>)}</div>
     </>}

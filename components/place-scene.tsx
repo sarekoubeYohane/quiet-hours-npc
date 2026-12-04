@@ -12,7 +12,9 @@ import PlaceMap from './place-map';
 const views = [['map', '俯視圖'], ['list', '清單']] as const;
 
 // 自訂城市的場所畫面：預設是俯視圖，可切回文字清單（#438）。沒有城市設定的舊世界不走這裡。
-export default function PlaceScene({ world, selected, onSelect }: { world: World; selected: string; onSelect: (id: string) => void }) {
+export default function PlaceScene({ world, selected, onSelect, onPlayingChange }: {
+  world: World; selected: string; onSelect: (id: string) => void; onPlayingChange?: (playing: boolean) => void;
+}) {
   const [placeId, setPlaceId] = useState('');
   const [view, setView] = useState<typeof views[number][0]>('map');
   const places = worldLocations(world);
@@ -34,7 +36,7 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
           {views.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
         </div>
       </div>
-      {view === 'map' ? <PlaceMap world={world} layout={layout} selected={selected} onSelect={onSelect}/>
+      {view === 'map' ? <PlaceMap world={world} layout={layout} placeId={place.id} selected={selected} onSelect={onSelect} onPlayingChange={onPlayingChange}/>
         : <div className="city-scene-objects" aria-label="場所文字物件">
           {layout.rooms.map(room => {
             const occupants = layout.characters.filter(cell => cell.roomId === room.id)
