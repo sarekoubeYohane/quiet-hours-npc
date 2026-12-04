@@ -10,6 +10,64 @@ const person = (id, name, location, region) => ({ ...configuredWorld().character
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (cell, room) => cell.x >= room.x && cell.x < room.x + room.w && cell.y >= room.y && cell.y < room.y + room.h;
 
+function connectedWorld(ids, pairs) {
+  const world = structuredClone(configuredWorld());
+  world.configuration.regions = [...ids.map(id => ({ id, name: id, location: 'studio' })), { id: 'outside', name: '別館', location: 'annex' }];
+  world.configuration.doors = pairs.map(([a, b]) => ({ id: a + '-' + b, name: a + '到' + b, regions: [a, b] }));
+  return world;
+}
+
+test('connected rooms are placed beside their neighbours even when stored apart', () => {
+  const { placeLayout } = build('place-layout');
+  const world = connectedWorld(['a', 'c', 'd', 'b'], [['a', 'b'], ['b', 'c'], ['c', 'd'], ['a', 'outside']]);
+  const layout = placeLayout(world, 'studio');
+  assert.deepEqual(layout.connections.map(link => [link.id, link.kind]), [['a-b', 'door'], ['b-c', 'door'], ['c-d', 'door']]);
+  assert.deepEqual(placeLayout(structuredClone(world), 'studio'), layout);
+  for (const [index, room] of layout.rooms.entries()) assert.ok(layout.rooms.slice(index + 1).every(other => !overlaps(room, other)));
+});
+
+test('a connected pair shares a wall, and its door follows the live state', () => {
+  const { placeLayout } = build('place-layout');
+  const world = structuredClone(configuredWorld());
+  const read = () => placeLayout(world, 'studio');
+  const [a, b] = read().rooms;
+  const [door] = read().connections;
+  assert.deepEqual([door.kind, door.name, door.state], ['door', '閣樓門', 'closed']);
+  const onWall = (p, room) => (p.x === room.x || p.x === room.x + room.w) && p.y > room.y && p.y < room.y + room.h
+    || (p.y === room.y || p.y === room.y + room.h) && p.x > room.x && p.x < room.x + room.w;
+  assert.ok(onWall(door.at, a) && onWall(door.at, b));
+  world.scene.doors['loft-door'] = 'open';
+  assert.equal(read().connections[0].state, 'open');
+  world.configuration.doors = [];
+  assert.deepEqual(read().connections, [], 'adjacency alone never creates a door');
+  world.configuration.blockedRoomConnections = [['loft', 'lobby']];
+  assert.equal(read().connections[0].state, 'blocked', 'a blocked connection has no live door id');
+});
+
+test('a dense network shows distant connections as paths between room edges in every live state', () => {
+  const { placeLayout } = build('place-layout');
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const pairs = ids.flatMap((a, index) => ids.slice(index + 1).map(b => [a, b]));
+  const world = connectedWorld(ids, pairs);
+  const read = () => placeLayout(world, 'studio');
+  const layout = read();
+  assert.equal(layout.connections.length, pairs.length);
+  const path = layout.connections.find(link => link.kind === 'path');
+  assert.ok(path, 'six mutually connected rooms cannot all share walls');
+  const onBoundary = (point, room) => point.x >= room.x && point.x <= room.x + room.w && point.y >= room.y && point.y <= room.y + room.h
+    && (point.x === room.x || point.x === room.x + room.w || point.y === room.y || point.y === room.y + room.h);
+  const [a, b] = path.regions.map(id => layout.rooms.find(room => room.id === id));
+  assert.ok(onBoundary(path.points[0], a) && onBoundary(path.points.at(-1), b));
+  assert.ok(path.points.length >= 2 && path.state === 'open');
+  world.scene.doors[path.id] = 'closed';
+  assert.equal(read().connections.find(link => link.id === path.id).state, 'closed');
+  world.configuration.doors = world.configuration.doors.filter(door => door.id !== path.id);
+  world.configuration.blockedRoomConnections = [path.regions];
+  const blocked = read().connections.find(link => link.state === 'blocked');
+  assert.equal(blocked.kind, 'path');
+  assert.deepEqual(blocked.points, path.points);
+});
+
 test('every room of the place is laid out without overlap, from the world alone', () => {
   const { placeLayout } = build('place-layout');
   const world = configuredWorld();
@@ -21,7 +79,7 @@ test('every room of the place is laid out without overlap, from the world alone'
   assert.ok(!overlaps(layout.rooms[0], layout.rooms[1]), 'rooms never overlap');
   for (const room of layout.rooms) assert.ok(room.x + room.w <= layout.cols && room.y + room.h <= layout.rows, 'rooms fit the reported grid');
   assert.deepEqual(placeLayout(world, 'annex').rooms.map(room => room.id), ['vault']);
-  assert.deepEqual(placeLayout(world, 'nowhere'), { cols: 0, rows: 0, rooms: [], characters: [], objects: [] });
+  assert.deepEqual(placeLayout(world, 'nowhere'), { cols: 0, rows: 0, rooms: [], characters: [], objects: [], connections: [] });
 });
 
 test('the same world state always gives the same layout', () => {
@@ -78,6 +136,28 @@ test('grid cells turn into screen boxes in one place', () => {
 const { mount } = require('./fixtures/place-view-mount.cjs');
 const view = label => [...document.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button => button.textContent === label);
 const pixels = value => Number(String(value).replace('px', ''));
+
+test('the map names each door or path and changes its appearance with the world', async () => {
+  const ui = await mount();
+  try {
+    const world = connectedWorld(['a', 'b', 'c'], [['a', 'b'], ['b', 'c'], ['a', 'c']]);
+    const read = label => document.querySelector('[data-place-map] [role="img"][aria-label="' + label + '"]');
+    await ui.render(world);
+    assert.ok(read('a到b · 門 · 開啟'));
+    world.scene.doors['a-b'] = 'closed';
+    await ui.render(world);
+    assert.ok(read('a到b · 門 · 關閉'));
+    assert.equal(read('a到b · 門 · 開啟'), null);
+    const path = build('place-layout').placeLayout(world, 'studio').connections.find(link => link.kind === 'path');
+    assert.ok(read(path.name + ' · 小路 · 開啟'));
+    world.configuration.doors = world.configuration.doors.filter(door => door.id !== path.id);
+    world.configuration.blockedRoomConnections = [path.regions];
+    await ui.render(world);
+    assert.ok(read(path.regions.join(' ↔ ') + ' · 小路 · 堵住'));
+    await ui.React.act(async () => view('清單').click());
+    assert.match(document.querySelector('[aria-label="目前觀看場所"]').textContent, /a到b：關閉/);
+  } finally { await ui.close(); }
+});
 
 test('the observation page draws the place top-down, and can switch back to the list', async () => {
   const { placeLayout, cellBox } = build('place-layout');

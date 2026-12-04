@@ -4,7 +4,8 @@ import { useState, type CSSProperties } from 'react';
 import { observedActivityStatus } from '@/lib/observed-activity';
 import { placeLayout } from '@/lib/place-layout';
 import type { World } from '@/lib/world';
-import { worldDoors, worldLocations } from '@/lib/world-configuration';
+import { worldLocations } from '@/lib/world-configuration';
+import { connectionStateLabels } from './place-connection';
 import { PixelSprite } from './pixel-sprite';
 import PlaceMap from './place-map';
 
@@ -19,8 +20,6 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
   if (!place) return null;
   // 兩種檢視都以同一份配置決定誰在哪個房間。
   const layout = placeLayout(world, place.id);
-  const roomIds = new Set(layout.rooms.map(room => room.id));
-  const doors = worldDoors(world).filter(door => door.regions.every(id => roomIds.has(id)));
   const travelers = world.characters.filter(person => person.plan?.journey);
   return <>
     <label className="city-scene-picker">觀看場所
@@ -56,8 +55,8 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
             </section>;
           })}
         </div>}
-      {!!doors.length && <div className="map-door-status">{doors.map(door => <span key={door.id}>
-        {door.name}：{world.scene?.doors[door.id] === 'closed' ? '關閉' : '開啟'}
+      {!!layout.connections.length && <div className="map-door-status">{layout.connections.map(link => <span key={link.id}>
+        {link.name}：{connectionStateLabels[link.state]}
       </span>)}</div>}
     </section>
     {!!travelers.length && <section className="city-travel-list" aria-label="移動途中">

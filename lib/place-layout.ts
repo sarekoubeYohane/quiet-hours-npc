@@ -1,4 +1,5 @@
 import type { World } from './world';
+import { arrangeRooms, mapConnections, roomLinks, type Cell, type Rect, type RoomLayout, type MapConnection } from './place-connections';
 import { objectArt, placePresentation, type PlacePresentation } from './scene-assets';
 import { worldRegions } from './world-configuration';
 
@@ -9,18 +10,14 @@ import { worldRegions } from './world-configuration';
 // 以下數值都是暫定的，素材試拼後才定案（#434 待釐清）；要調整只改這裡。
 export const tileSize = 48;
 const defaultRoom = { w: 6, h: 5 };
-const roomsPerRow = 3;
 
-export type Cell = { x: number; y: number };
-export type Rect = Cell & { w: number; h: number };
-// floor、wall：地板與牆的素材代號（#451）；沒有就用程式畫的通用地板與矮牆。
-export type RoomLayout = Rect & { id: string; name: string; floor?: string; wall?: string };
+export type { Cell, Rect, RoomLayout } from './place-connections';
 // holding：這個人物持有的物件代號（#439）。被持有的物件不佔格，畫在持有者身上。
 export type CharacterCell = Cell & { id: string; roomId: string; holding: string[] };
 // 放在房間地上的物件（#439）。x、y 是佔格的左上角，w、h 是佔格的寬與深；blocking 是擋不擋路；
 // art 是素材代號（#451）。沒有對應素材的物件是單格、不擋路、沒有 art，畫面用通用替代圖。
 export type ObjectCell = Rect & { id: string; roomId: string; blocking: boolean; art?: string };
-export type PlaceLayout = { cols: number; rows: number; rooms: RoomLayout[]; characters: CharacterCell[]; objects: ObjectCell[] };
+export type PlaceLayout = { cols: number; rows: number; rooms: RoomLayout[]; characters: CharacterCell[]; objects: ObjectCell[]; connections: MapConnection[] };
 
 // 格子座標換成畫面位置只在這裡做。日後若改成斜角，換這個函式與牆的畫法即可（#434 視角決定）。
 export function cellBox(cell: Cell & Partial<Pick<Rect, 'w' | 'h'>>) {
@@ -41,9 +38,9 @@ const objectCells = (room: Rect) => rankedCells(room, (dx, dy) => (dy ? 3 - stan
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const key = (cell: Cell) => cell.x + ',' + cell.y;
 
-export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 'objects'>, placeId: string): PlaceLayout {
+export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 'objects' | 'scene'>, placeId: string): PlaceLayout {
   const regions = worldRegions(world).filter(region => region.location === placeId);
-  if (!regions.length) return { cols: 0, rows: 0, rooms: [], characters: [], objects: [] };
+  if (!regions.length) return { cols: 0, rows: 0, rooms: [], characters: [], objects: [], connections: [] };
   const roomIds = new Set(regions.map(region => region.id));
   // 人物的房間對不到這個場所時站在入口房間，畫面上不會少人。
   const occupants = new Map<string, string[]>(regions.map(region => [region.id, []]));
@@ -65,14 +62,12 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
   const presentation = placePresentation(world, placeId);
   const placed = new Map(regions.map(region => [region.id, placeRoomObjects(floor.get(region.id)!, occupants.get(region.id)!.length, presentation, region.id)]));
 
-  const rooms: RoomLayout[] = [];
-  let x = 0, y = 0, rowHeight = 0, cols = 0;
-  regions.forEach((region, index) => {
-    if (index && index % roomsPerRow === 0) { x = 0; y += rowHeight; rowHeight = 0; }
-    const h = placed.get(region.id)!.h, art = presentation.room(region.id);
-    rooms.push({ id: region.id, name: region.name, x, y, w: defaultRoom.w, h, ...(art?.floor ? { floor: art.floor } : {}), ...(art?.wall ? { wall: art.wall } : {}) });
-    x += defaultRoom.w; rowHeight = Math.max(rowHeight, h); cols = Math.max(cols, x);
-  });
+  const links = roomLinks(world, regions);
+  const rooms = arrangeRooms(regions.map(region => {
+    const art = presentation.room(region.id);
+    return { id: region.id, name: region.name, x: 0, y: 0, w: defaultRoom.w, h: placed.get(region.id)!.h,
+      ...(art?.floor ? { floor: art.floor } : {}), ...(art?.wall ? { wall: art.wall } : {}) };
+  }), links);
 
   const objects = rooms.flatMap(room => placed.get(room.id)!.objects.map(item => ({ ...item, roomId: room.id, x: room.x + item.x, y: room.y + item.y })));
   // 人物站剩下的空格；家具佔用的每一格都不站人（多格的家具也一樣）。
@@ -82,7 +77,8 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
     // 人物依代號排序，世界內人物的保存順序不影響誰站哪一格。
     return [...occupants.get(room.id)!].sort(byId).map((id, index) => ({ id, roomId: room.id, ...cells[index], holding: [...(holding.get(id) ?? [])].sort(byId) }));
   });
-  return { cols, rows: y + rowHeight, rooms, characters, objects };
+  const cols = Math.max(...rooms.map(r => r.x + r.w)), rows = Math.max(...rooms.map(r => r.y + r.h));
+  return { cols, rows, rooms, characters, objects, connections: mapConnections(rooms, links) };
 }
 
 const footprintCells = (rect: Rect): Cell[] => Array.from({ length: rect.w * rect.h }, (_, index) => ({ x: rect.x + (index % rect.w), y: rect.y + Math.floor(index / rect.w) }));

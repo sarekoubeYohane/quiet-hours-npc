@@ -27,6 +27,25 @@
 .place-room[data-wall-art]::after{content:"";position:absolute;left:0;right:0;top:0;height:var(--wall-trim);background:var(--wall-image) calc(var(--art-x) - 4px) 0/var(--wall-size) repeat-x;image-rendering:pixelated}
 .place-room-name{position:absolute;left:6px;top:4px;padding:0 6px;background:#101823cc;color:#d5deea;font-size:.75rem;line-height:1.5;border-radius:2px;white-space:nowrap}
 
+/* 門的門框沿著共用牆；敞開時看得見門檻，關閉時有門板，堵住時有交叉封條。 */
+.place-door{position:absolute;box-sizing:border-box;width:42px;height:24px;z-index:1;transform:translate(-50%,-4px);
+  background:#26312d;border:solid #cfb18a;border-width:3px 5px;box-shadow:0 0 0 2px #292821,inset 0 -4px #667956}
+.place-door[data-axis="vertical"]{transform:translate(-50%,-50%) rotate(90deg);height:18px}
+.place-door[data-state="open"]::after{content:"";position:absolute;left:0;top:0;height:80%;width:4px;background:#b78e61}
+.place-door[data-state="closed"]{background:repeating-linear-gradient(90deg,#8c6245 0 8px,#57412f 8px 10px);box-shadow:0 0 0 2px #292821}
+.place-door[data-state="closed"]::after{content:"";position:absolute;right:3px;top:45%;width:4px;height:4px;background:#fff0bb}
+.place-door[data-state="blocked"]{background:linear-gradient(30deg,transparent 43%,#db9576 43% 56%,transparent 56%),
+  linear-gradient(-30deg,transparent 43%,#db9576 43% 56%,transparent 56%),#513633;box-shadow:0 0 0 2px #32211f}
+/* 小路沿牆邊或空地畫；兩端的記號和線紋也傳達通行狀態。 */
+.place-path{--path:#c1b389;--stroke:solid;color:var(--path)}
+.place-path[data-state="closed"]{--path:#d9a070;--stroke:dashed}
+.place-path[data-state="blocked"]{--path:#dc8f85;--stroke:dotted}
+.place-path-segment{position:absolute;display:block;box-sizing:content-box;background:#554e42}
+.place-path-segment[data-axis="horizontal"]{height:4px;transform:translateY(-50%);border-block:3px var(--stroke) var(--path)}
+.place-path-segment[data-axis="vertical"]{width:4px;transform:translateX(-50%);border-inline:3px var(--stroke) var(--path)}
+.place-path-end{position:absolute;display:grid;place-items:center;box-sizing:border-box;width:16px;height:16px;transform:translate(-50%,-50%);
+  background:#3d382e;border:2px solid currentColor;border-radius:50%;font:bold 13px/1 sans-serif}
+
 .place-character{position:absolute;padding:0;border:0;background:none;color:#e6edf6;cursor:pointer}
 .place-character .pixel-sprite{position:absolute;left:0;bottom:6px;width:48px;height:96px;filter:drop-shadow(2px 2px 0 #10202d)}
 .place-character .pixel-sprite-fallback.is-initial{width:28px;height:52px;border:3px solid #25394e;border-radius:10px 10px 4px 4px;font-size:1rem}
