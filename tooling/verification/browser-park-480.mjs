@@ -28,8 +28,8 @@ try {
   await saveTemplate();
 
   await editor.reload();
-  await button(editor, '河岸公園').click();
-  await editor.getByText('房間材質與家具擺設（選填）', { exact: true }).click();
+  await editor.getByRole('button', { name: /^河岸公園/ }).click();
+  if (!await outside.isVisible()) await editor.getByText('房間材質與家具擺設（選填）', { exact: true }).click();
   for (const area of ['長椅區', '草地']) {
     await editor.getByLabel('擺設房間').selectOption({ label: area });
     assert.equal(await outside.isChecked(), true);
@@ -58,7 +58,7 @@ try {
     assert.deepEqual(await room.evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el, '::before').content]), ['0px', 'none']);
   }
   await button(observe, '清單').click();
-  await observe.getByText('步道：開啟', { exact: true }).waitFor();
+  await observe.getByRole('region', { name: '目前觀看場所' }).getByText('步道：開啟', { exact: true }).waitFor();
   await button(observe, '俯視圖').click();
   const id = new URL(observe.url()).searchParams.get('save');
   function storedWorld() {
