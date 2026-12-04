@@ -42,7 +42,7 @@ export default function PlaceMap({ world, layout, selected, onSelect }: {
       {layout.objects.map(cell => {
         const object = world.objects?.find(item => item.id === cell.id);
         // 多格的家具以最靠前的那一列決定前後遮擋。
-        return object && <PlaceItem key={cell.id} object={object} cell={cell} art={cell.art} style={{ ...cellBox(cell), zIndex: cell.y + cell.h }}/>;
+        return object && <PlaceItem key={cell.id} object={object} cell={cell} art={cell.art} flipped={cell.flipped} style={{ ...cellBox(cell), zIndex: cell.y + cell.h }}/>;
       })}
       {/* 被持有的物件不佔格，畫在持有者那一格的角落；它們不能放進人物的按鈕裡，所以另外疊一層。 */}
       {layout.characters.filter(cell => cell.holding.length).map(cell => {

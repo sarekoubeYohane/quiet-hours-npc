@@ -208,3 +208,17 @@ test('rejected and failed edits preserve the saved template and its account scop
     owner = 'producer';
   }
 });
+
+test('authors can save optional room art and object cells; invalid placements identify the furniture', async () => {
+  const id = crypto.randomUUID();
+  const draft = { id, version: 0, name: '有擺設的房間', note: '', rooms: [{ id: 'room', name: '書房' }],
+    objects: [{ id: 'desk', name: '木書桌', roomId: 'room', state: {} }], connections: [],
+    presentation: { rooms: { room: { floor: 'floor-wood' } }, objects: { desk: { art: 'desk', cell: { x: 2, y: 2 } } } } };
+  assert.equal((await send('POST', draft)).status, 201);
+  const loaded = (await (await send('GET')).json()).templates.find(template => template.id === id);
+  assert.deepEqual(loaded.presentation, draft.presentation);
+  draft.presentation.objects.desk.cell.x = 5;
+  const invalid = await send('POST', { ...draft, version: 1 });
+  assert.equal(invalid.status, 400);
+  assert.match((await invalid.json()).error, /木書桌.*超出/);
+});

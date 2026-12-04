@@ -303,3 +303,36 @@ test('furniture that was moved, picked up or crowded out still never overlaps, a
   noOverlap(grown);
   assert.deepEqual(placeLayout(JSON.parse(JSON.stringify(full)), place), grown);
 });
+
+test('reopening an existing place reads the latest private template art, and a separated portion inherits only the picture', async () => {
+  const { world, place, lamp, roomId } = await apartmentWorld();
+  const { placeLayout } = load('place-layout');
+  const source = world.configuration.sceneSources[place];
+  source.shared = false;
+  source.id = 'private-layout';
+  const saved = { id: source.id, shared: false, objects: [{ id: 'desk-lamp', roomId: 'studio' }],
+    presentation: { rooms: { studio: { floor: 'floor-tile' } }, objects: { 'desk-lamp': { art: 'chair', cell: { x: 3, y: 2 }, flipped: true } } } };
+  world.objects.push({ ...lamp, id: 'new-portion', source: lamp.id, formation: { operation: 'separate', inputs: [lamp.id] } });
+  const before = JSON.stringify(world);
+  const first = placeLayout(world, place, [saved]);
+  const room = first.rooms.find(room => room.id === roomId('studio'));
+  const parent = first.objects.find(object => object.id === lamp.id);
+  const portion = first.objects.find(object => object.id === 'new-portion');
+  assert.equal(room.floor, 'floor-tile');
+  assert.deepEqual([parent.x - room.x, parent.y - room.y, parent.art, parent.flipped], [3, 2, 'chair', true]);
+  assert.equal(portion.art, 'chair');
+  assert.notDeepEqual([portion.x, portion.y], [parent.x, parent.y]);
+  delete saved.presentation.objects['desk-lamp'];
+  assert.equal(placeLayout(world, place, [saved]).objects.find(object => object.id === lamp.id).art, undefined);
+  assert.equal(JSON.stringify(world), before);
+});
+
+test('changing only a scene layout produces the same opening arrangement model messages', () => {
+  const task = load('opening-arrangement-model').openingArrangementTask;
+  const apartment = load('built-in-scenes').builtInSceneTemplates[0];
+  const { presentation, ...story } = apartment;
+  const draft = { body: { description: '試住', city: { places: [], characters: [] } }, sources: { cards: [], scenes: [story] } };
+  const before = task(draft).messages;
+  draft.sources.scenes = [{ ...story, presentation }];
+  assert.deepEqual(task(draft).messages, before);
+});

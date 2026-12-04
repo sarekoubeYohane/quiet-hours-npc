@@ -1,3 +1,5 @@
+import { defaultRoomSize as defaultRoom } from './scene-presentation';
+import type { SceneViewSource } from './scene-assets';
 import type { World } from './world';
 import { arrangeRooms, mapConnections, roomLinks, type Cell, type Rect, type RoomLayout, type MapConnection } from './place-connections';
 import { objectArt, placePresentation, type PlacePresentation } from './scene-assets';
@@ -9,14 +11,14 @@ import { worldRegions } from './world-configuration';
 
 // 以下數值都是暫定的，素材試拼後才定案（#434 待釐清）；要調整只改這裡。
 export const tileSize = 48;
-const defaultRoom = { w: 6, h: 5 };
+
 
 export type { Cell, Rect, RoomLayout } from './place-connections';
 // holding：這個人物持有的物件代號（#439）。被持有的物件不佔格，畫在持有者身上。
 export type CharacterCell = Cell & { id: string; roomId: string; holding: string[] };
 // 放在房間地上的物件（#439）。x、y 是佔格的左上角，w、h 是佔格的寬與深；blocking 是擋不擋路；
 // art 是素材代號（#451）。沒有對應素材的物件是單格、不擋路、沒有 art，畫面用通用替代圖。
-export type ObjectCell = Rect & { id: string; roomId: string; blocking: boolean; art?: string };
+export type ObjectCell = Rect & { id: string; roomId: string; blocking: boolean; art?: string; flipped?: boolean };
 export type PlaceLayout = { cols: number; rows: number; rooms: RoomLayout[]; characters: CharacterCell[]; objects: ObjectCell[]; connections: MapConnection[] };
 
 // 格子座標換成畫面位置只在這裡做。日後若改成斜角，換這個函式與牆的畫法即可（#434 視角決定）。
@@ -38,7 +40,7 @@ const objectCells = (room: Rect) => rankedCells(room, (dx, dy) => (dy ? 3 - stan
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const key = (cell: Cell) => cell.x + ',' + cell.y;
 
-export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 'objects' | 'scene'>, placeId: string): PlaceLayout {
+export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 'objects' | 'scene'>, placeId: string, sources?: readonly SceneViewSource[]): PlaceLayout {
   const regions = worldRegions(world).filter(region => region.location === placeId);
   if (!regions.length) return { cols: 0, rows: 0, rooms: [], characters: [], objects: [], connections: [] };
   const roomIds = new Set(regions.map(region => region.id));
@@ -59,7 +61,7 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
   }
 
   // 每個房間先排好物件再決定高度：人物與物件放不下時房間往下加大，不讓任何一個重疊或消失。
-  const presentation = placePresentation(world, placeId);
+  const presentation = placePresentation(world, placeId, sources);
   const placed = new Map(regions.map(region => [region.id, placeRoomObjects(floor.get(region.id)!, occupants.get(region.id)!.length, presentation, region.id)]));
 
   const links = roomLinks(world, regions);
@@ -86,12 +88,12 @@ const footprintCells = (rect: Rect): Cell[] => Array.from({ length: rect.w * rec
 // 排一個房間裡放在地上的物件，座標相對於房間左上角。佔格與是否擋路來自素材清單；沒有對應素材的物件是單格、不擋路。
 // 範本指定了格子、而且還在原房間的物件先放到指定的格子；其餘依世界內的保存順序（也就是產生的先後）放進空格，
 // 所以執行中新產生的物件排在最後，不會把原有的物件擠到別格。放不下、或剩下的空格不夠人物站時，房間加高一列重排。
-function placeRoomObjects(ids: string[], people: number, presentation: PlacePresentation, regionId: string) {
+export function placeRoomObjects(ids: string[], people: number, presentation: PlacePresentation, regionId: string) {
   const items = ids.map(id => {
     const spec = presentation.object(id), art = objectArt(spec?.art);
     return {
       id, w: Math.min(art?.footprint.w ?? 1, defaultRoom.w), h: art?.footprint.h ?? 1, blocking: art?.blocking ?? false,
-      ...(art ? { art: art.code } : {}),
+      ...(art ? { art: art.code } : {}), ...(art && spec?.flipped ? { flipped: true } : {}),
     };
   });
   const fixed = (id: string) => { const spec = presentation.object(id); return spec?.regionId === regionId ? spec.cell : undefined; };

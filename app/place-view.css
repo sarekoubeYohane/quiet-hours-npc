@@ -74,3 +74,11 @@
 .place-held:hover,.place-held:focus-within,.place-held:has([aria-expanded="true"]){z-index:1000!important}
 .place-held .place-item{position:relative;flex:none;width:16px;height:16px;pointer-events:auto}
 .place-held .place-item-art{left:0;bottom:0;transform:none;width:16px;height:16px;border-width:2px;font-size:.6rem;box-shadow:1px 1px 0 #0006}
+
+.scene-furniture-editor{margin-block:1rem}
+.scene-furniture-grid{position:relative;isolation:isolate;width:min(100%,24rem);background-color:#3a342f;overflow:hidden;margin-block:.8rem}
+.scene-furniture-wall{position:absolute;inset:0 0 auto;height:1.5rem;background-position:bottom;background-size:128px 128px;pointer-events:none}
+.scene-furniture-grid button{position:absolute;display:grid;place-items:center;touch-action:none;cursor:grab;background:#24324799;border:1px solid #8191a6;color:#fff;padding:0}
+.scene-furniture-grid button[aria-pressed="true"]{outline:2px solid #e7c58f;outline-offset:-2px;z-index:1}
+.scene-furniture-grid button img{position:absolute;height:100%;width:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
+.scene-furniture-grid button span{position:relative;align-self:end;background:#111b;font-size:.7rem}
