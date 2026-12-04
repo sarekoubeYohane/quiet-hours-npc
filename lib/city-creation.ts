@@ -10,7 +10,7 @@ import { initialMemoryCapacityError } from './character-templates';
 import { seedOpeningKnowledge } from './opening-knowledge';
 import { z } from 'zod';
 import { prepareCityAccess } from './city-access';
-import { maxEntryGrants } from './entry-rules';
+import { entryRules, maxEntryGrants } from './entry-rules';
 import { characterPresets, listCharacterTemplates } from './character-template-store';
 import { listSceneTemplates } from './scene-template-store';
 import { cityLimits, type CityDraft, type CityPreview } from './city-draft';
@@ -28,7 +28,7 @@ export const cardMentalOpeningSchema=z.object({current:z.number().int().nonnegat
 const openingNeedsSchema=z.object({hunger:z.number().min(0).max(100).multipleOf(.01),thirst:z.number().min(0).max(100).multipleOf(.01),fatigue:z.number().min(0).max(100).multipleOf(.01),sleep:z.number().min(0).max(100).multipleOf(.01)}).strict();
 export const cityDraftSchema = z.object({
   isolatedPlaceIds: z.array(instanceId).max(cityLimits.places).optional(),
-  places: z.array(z.object({ id: instanceId, templateId, version, name: z.string().trim().max(80) }).strict()).max(cityLimits.places),
+  places: z.array(z.object({ id: instanceId, templateId, version, name: z.string().trim().max(80), entryRule: z.enum(entryRules).optional() }).strict()).max(cityLimits.places),
   characters: z.array(z.object({
     templateId, version, placeId: z.union([instanceId, z.literal('')]), roomId: z.union([templateId, z.literal('')]),
     placeOrigin: z.enum(['system','player']).optional(), roomOrigin: z.enum(['system','player']).optional(),

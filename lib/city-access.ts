@@ -28,7 +28,7 @@ export function prepareCityAccess(
     const locationId = cityLocationId(place.id);
     const reference=configuration.sceneSources?.[locationId];
     const source = scenes.find(scene => scene.id === reference?.id && scene.version === reference.version);
-    const building = source?.access?.building ?? 'public';
+    const building = draft.places.find(selection => selection.id === place.id)?.entryRule ?? source?.access?.building ?? 'public';
 
     function assignment(scope: Scope, key: string, rule: EntryRule, inherited = false) {
       const allowed = people.filter(actor => {

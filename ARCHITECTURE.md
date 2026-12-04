@@ -65,6 +65,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 建立新世界 | `lib/city-creation.ts` 的 `prepareCity`、`lib/opening-drafts.ts` 的 `confirmOpening` |
 | 人物卡與數值形成 | `lib/character-formation.ts`、`lib/character-cards.ts` |
 | 內建範例（範例人物卡、範例場景） | `lib/example-content.ts`；經 `listCharacterCards` 與 `sharedSceneTemplates` 出現在人物庫、場景庫與開局 |
+| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，目前只有公寓套房（#444）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（保存驗證與物件原則，含尚未補齊範本的例外清單） |
 | 存檔的另存與刪除 | `lib/save-management.ts`；存檔身分與綁定在 `lib/world-saves.ts` |
 | 預算、用量、費用 | `lib/player-account-budget.ts`（帳號帳本）、`lib/usage-recovery.ts`、`lib/costs.ts` |
 | 模型 Key 與模型設定 | `lib/model-keys.ts`、`lib/model-settings-store.ts` |
@@ -82,7 +83,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 開局人物卡 | `components/opening-character-cards.tsx` 提供選人、頭像與能力／身體需求比較。 |
 | 開局起點的來源與採納 | `lib/opening-starts.ts` 按人物及場所實例保留玩家選定的場所、房間；`lib/opening-authoring.ts` 標記自動預填。 |
 | 核對開局與返回編輯 | `components/opening-review.tsx` 依本局人物、房間與道路顯示核對結果，記下原項的展開、焦點和捲動位置。 |
-| 開局精靈介面 | `components/opening-wizard.tsx`；按場所、房間編輯本局物件與門在 `components/opening-room-editor.tsx` |
+| 開局精靈介面 | `components/opening-wizard.tsx`；按場所、房間編輯本局物件與門，以及改掉該場所的進入限制預設，在 `components/opening-room-editor.tsx` |
 | 樣式 | `app/globals.css`，以手寫語意 class 為主（`.panel`、`.opening-*`、`.analysis-*`） |
 | 新增資料表或欄位 | `db/schema.ts`、`drizzle/`，並依 [docs/testing.md](docs/testing.md) 手動登記到測試 |
 
@@ -155,7 +156,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `host-runtime.ts` | 主持執行層（#338）：`runOperation` 受理一次操作（重送回放、租約、候選世界、條件提交、失敗回復、已付用量保留、操作證據與決策追溯收尾）；派送模型的共同接線（帳號帳本的預留與結算、決策實錄與操作證據的 observer、工作期限）在這裡組好，只交給模型任務 module，handler 經 `OperationContext.modelTasks()` 派送；另有操作 journal 的型別與裁切、`journalView`，以及不經 HTTP 的入口 `acceptOperation`。不知道任何一項操作的內容 |
 | `host-operations.ts` | 各項操作的 handler 表 `hostOperations`：受理前各時點的檢查與取得租約後的 `run`（推進、介入、直接控制、設定類、需要派送模型的準備工作）。`runHostOperation`、`acceptHostOperation` 是帶上這張表的入口 |
 | `acceptance-scene.ts` | 最小驗收場景的進出（原世界 gzip 備份）與給 client 的投影 `worldForClient` |
-| `entry-rules.ts` | 進出規則的型別與常數，沒有邏輯 |
+| `entry-rules.ts` | 進出規則的型別與常數；另有開局草稿場所 `entryRule` 填了不認得的值時的錯誤訊息與檢查（`unknownPlaceEntryRule`） |
 | `decision-traces.ts` | 私有決策實錄的 D1 存取；單筆超限仍放不下時的骨架（`omitDecisionTraceContent`、`skeletonStep`） |
 | `decision-trace-omission.ts` | 私有決策實錄超過單筆上限時依序省略的三層、骨架代碼與給分析頁的中文說明（#382）；不引用伺服器端模組，分析頁也用它 |
 | `decision-trace-capture.ts` | 記憶體內的 trace builder。沒有對象人物的派送預設只留收據（不存送出內容與回覆）；經模型任務 module 派送的才保存內容，人物卡判讀例外（只留收據）。每個保存點量測大小，超過單筆上限就依 `decision-trace-omission.ts` 逐層省略，仍超限才轉骨架（#382） |
@@ -253,14 +254,15 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `character-card-world.ts` | 把人物卡套到世界的 `Character` |
 | `character-attributes.ts` | 舊制四屬性（v1，1 到 5 級） |
 | `character-assets.ts` | 角色素材路徑，來源是 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId)` 先用世界角色 ID 查，再用人物卡 ID（`profileSource.id`）查，範例卡再經 `exampleCardAssetKeys` 對回 `cass`／`vera`／`kris`／`owner`；`PixelSprite` 與人物檔案都走這裡，都沒有就顯示人物顏色與名字首字 |
-| `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates`：住宅加上 `example-content.ts` 的三個範例場景） |
+| `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates` 共五個：住宅、`built-in-scenes.ts` 的公寓套房、`example-content.ts` 的三個範例場景） |
+| `built-in-scenes.ts` | #443 新增的內建場景範本，純資料：房間、連接、陳設與進入限制預設。目前只有公寓套房（`apartment-studio`，兩間房、九件陳設、建築限本場所住戶）。物件代號是穩定的，素材依代號對應（#451） |
 | `city-draft.ts` | 開局配置的純型別（`CityDraft`、`CityPreview`）與上限 |
 | `city-creation.ts` | `prepareCity`：把開局配置與來源轉成預覽與世界 |
 | `city-finalization.ts` | 疊在場景範本上的額外房間、物件、連接與步行時間 |
 | `daily-place-context.ts` | 自訂場所住戶／主人／工作者的日常資格，以及入口到房間的許可與通路 |
 | `opening-resources.ts` | 第 0 回合天上意志備料契約、完整綁定驗證、有限供應與陳設使用權；經 world operation 計費及保存。`openingResourcesTask` 是交給模型任務 module 的任務內容；不經 module 的 `suggestOpeningResources`、`prepareOpeningResources` 已搬到 `tooling/verification/direct-model-entries.cjs`（#420） |
 | `opening-resource-knowledge.ts` | 僅投射本人開局知道的物資位置與許可，不揭露遠端即時庫存 |
-| `city-access.ts` | 進入許可的建立與執行期查詢（`entryPermission`） |
+| `city-access.ts` | 進入許可的建立與執行期查詢（`entryPermission`）。建築的進入限制先看開局草稿該場所的 `entryRule`（#444，開局時改掉範本預設），沒填才用範本的預設；範本另設的個別房間限制不受影響 |
 | `city-initialization.ts` | 用模型產生 finalization |
 | `opening-drafts.ts` | 開局草稿的版本化儲存與 `confirmOpening` |
 | `opening-arrangement-model.ts` | 依玩家勾選的工作整理 AI 開局建議 |
@@ -437,7 +439,7 @@ NPC 決策契約只接受 `npc-decision.v3`，沒有 v1／v2 的相容分支。�
 - **`CityDraft.characters[].templateId` 放的是人物卡 ID**，是歷史命名。
 - **`RoutineRule.family` 一律是 `'cafe-service'`**，真正的分流看 `version`。住家等自訂場所的 `routineOffer` 也是這個值，且 `operations` 為空；給裁定模型的說明在 `adjudication-contract.ts` 的 `dailyScopeRule`（#384）。
 - **`lib/world-response.ts` 是瀏覽器端程式**；`model-settings.ts` 是純邏輯，`model-settings-store.ts` 才做 I/O。
-- **`entry-rules.ts` 只有型別**，實際的許可判斷在 `city-access.ts`。
+- **`entry-rules.ts` 沒有許可判斷**，只有型別、常數與草稿欄位的檢查；實際的許可判斷在 `city-access.ts`。
 - **同名的 lib 與元件**：`decision-traces`、`operation-evidence`、`acceptance-scene`、`character-attributes` 在 `lib/` 與 `components/` 各有一個。
 - **re-export 會讓搜尋找到轉手處**：`activities.ts`（`activityDurations`、`canResumeActivity`）、`world-effects.ts`（`scheduleCompletionMinutes`）、`routine-rules.ts`（`routineCandidateSchema`）、`model-adapter.ts`（`ModelResponseTimeout`）轉出別的檔案的符號，找定義時要追到原檔。沒人經轉手處取用的 re-export 已在 #420 清掉。
 - **循環 import 很多**（例如 `world` ↔ `world-effects`、`memory` ↔ `cognition`）。`memory-limits.ts`、`mental-history.ts` 這類單一 export 的小檔就是為了避開循環而拆出來的。

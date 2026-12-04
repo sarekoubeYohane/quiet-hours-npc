@@ -1,6 +1,6 @@
 import type { OpeningKnowledge } from './opening-knowledge';
 import type { CharacterTemplateFields } from './character-templates';
-import type { EntryGrant, EntryPreview } from './entry-rules';
+import type { EntryGrant, EntryPreview, EntryRule } from './entry-rules';
 
 export const openingDescriptionMaxLength = 1600;
 export const cityLimits = { places: 8, characters: 8, backgroundPeople: 8, relationships: 32 };
@@ -13,7 +13,8 @@ export type CitySpace = { placeId:string; rooms:FinalizedRoom[]; objects:Finaliz
 export type CityFinalization = { spaces:CitySpace[]; walks:CityWalk[] };
 export type CityDraft = {
   isolatedPlaceIds?: string[];
-  places: { id: string; templateId: string; version: number; name: string }[];
+  /** entryRule：這次開局改掉範本給的建築進入限制預設（#444）；沒填就沿用範本。範本另設的個別房間不受影響。 */
+  places: { id: string; templateId: string; version: number; name: string; entryRule?: EntryRule }[];
   characters: {
     templateId: string; version: number; placeId: string; roomId: string; homeId?: string; homeRoomId?: string;
     placeOrigin?: 'system' | 'player'; roomOrigin?: 'system' | 'player';
