@@ -61,6 +61,8 @@ async function verifyObservedResults() {
         picker.dispatchEvent(new window.Event('change',{bubbles:true}));
       });
     }
+    // 俯視圖還沒有畫物件（#439），物件與狀態在清單檢視。
+    await React.act(async()=>[...map.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button=>button.textContent==='清單').click());
     await select('place:clear');
     assert.match(map.textContent,/擺幅調節器.*已調整/);
     await select('place:blocked');
