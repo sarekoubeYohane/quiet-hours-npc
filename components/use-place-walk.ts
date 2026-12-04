@@ -26,12 +26,28 @@ function animateMove(actor: HTMLElement, held: HTMLElement | null, walk: PlaceWa
   if (held) animations.push(held.animate(frames(2), { duration }));
   const sprite = actor.querySelector<HTMLElement>('.pixel-sprite');
   if (walk.kind === 'walk' && sprite) {
-    animations.push(sprite.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3px)' }, { transform: 'translateY(0)' }],
-      { duration: 220, iterations: Infinity }));
-    const image = sprite.querySelector('img');
-    if (image) {
+    const standing = sprite.firstElementChild;
+    const sheet = sprite.querySelector<HTMLImageElement>('.place-walk-frames img');
+    let facingLayer: Element | null = standing?.tagName === 'IMG' ? standing : null;
+    if (sheet?.complete && sheet.naturalWidth === Number(sheet.getAttribute('width')) &&
+        sheet.naturalHeight === Number(sheet.getAttribute('height')) && sheet.parentElement && standing) {
+      const frames = Number(sheet.dataset.frames), columns = Number(sheet.dataset.columns), rows = Number(sheet.dataset.rows);
+      const cellFrames = Array.from({ length: frames }, (_, i) => ({
+        transform: `translate(${-(i % columns) * 100 / columns}%,${-Math.floor(i / columns) * 100 / rows}%)`,
+        offset: i / frames, easing: 'steps(1, end)',
+      }));
+      cellFrames.push({ ...cellFrames[0], offset: 1 });
+      animations.push(sheet.animate(cellFrames, { duration: frames * 110, iterations: Infinity }));
+      const holdOpacity = (node: Element, opacity: number) => node.animate([{ opacity }, { opacity }], { duration, fill: 'both' });
+      animations.push(holdOpacity(sheet.parentElement, 1), holdOpacity(standing, 0));
+      facingLayer = sheet.parentElement;
+    } else {
+      animations.push(sprite.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3px)' }, { transform: 'translateY(0)' }],
+        { duration: 220, iterations: Infinity }));
+    }
+    if (facingLayer) {
       let facing = 1;
-      animations.push(image.animate(points.map((p, i) => {
+      animations.push(facingLayer.animate(points.map((p, i) => {
         facing = Math.sign((points[i + 1]?.x ?? p.x) - p.x) || facing;
         return { transform: 'scaleX(' + facing + ')', offset: offsets[i], easing: 'steps(1, end)' };
       }), { duration }));

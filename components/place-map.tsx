@@ -64,7 +64,7 @@ export default function PlaceMap({ world, layout, placeId, selected, onSelect, o
           data-character-id={cell.id} data-cell-x={cell.x} data-cell-y={cell.y} aria-pressed={selected === cell.id}
           onClick={() => onSelect(cell.id)}
           style={{ ...cellBox(cell), zIndex: cell.y + 1, '--character-color': person.color } as CSSProperties}>
-          <PixelSprite id={person.id} name={person.name} sourceId={person.profileSource?.id}/>
+          <PixelSprite id={person.id} name={person.name} sourceId={person.profileSource?.id} canWalk/>
           <strong>{person.name}</strong>
           <small>{room?.name} · {observedActivityStatus(world, person)}</small>
         </button>;

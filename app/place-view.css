@@ -55,6 +55,8 @@
 
 .place-character{position:absolute;padding:0;border:0;background:none;color:#e6edf6;cursor:pointer}
 .place-character .pixel-sprite{position:absolute;left:0;bottom:6px;width:48px;height:96px;filter:drop-shadow(2px 2px 0 #10202d)}
+.place-walk-frames{position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none}
+.place-walk-frames img{position:absolute;left:0;top:0;max-width:none;max-height:none;image-rendering:pixelated}
 .place-character .pixel-sprite-fallback.is-initial{width:28px;height:52px;border:3px solid #25394e;border-radius:10px 10px 4px 4px;font-size:1rem}
 .place-character::after{content:"";position:absolute;left:8px;right:8px;bottom:2px;height:8px;border-radius:50%;background:#0006;z-index:-1}
 .place-character strong{position:absolute;left:50%;top:100%;transform:translate(-50%,-6px);padding:0 4px;background:#101823d9;font-size:.7rem;font-weight:600;line-height:1.5;white-space:nowrap;border-radius:2px}
