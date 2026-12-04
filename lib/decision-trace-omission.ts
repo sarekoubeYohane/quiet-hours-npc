@@ -8,24 +8,31 @@ export const traceOmissionLayers = [
   { gap: 'request-bodies-omitted', label: '送給模型的請求本文' },
   { gap: 'result-and-actor-history-omitted', label: '回合結束時的世界快照，以及人物回饋中的記憶、觀察與短期經歷' },
 ] as const;
-export type TraceOmissionGap = typeof traceOmissionLayers[number]['gap'];
 // 第三層從人物回饋（npc-feedback）拿掉的欄位；活動、安排、需求與意圖保留。
 export const actorHistoryKeys = ['memories', 'observations', 'shortTerm'] as const;
 
 type OmissionView = { gap?: unknown; gaps?: unknown; omittedOriginalBytes?: unknown };
 const gapsOf = (trace: OmissionView) => Array.isArray(trace.gaps) ? trace.gaps : [];
-const fieldLayer = { worldSnapshot: 'world-snapshots-omitted', requestBody: 'request-bodies-omitted' } as const;
+const fieldLayer = { worldSnapshot: traceOmissionLayers[0].gap, requestBody: traceOmissionLayers[1].gap } as const;
 
 // 派送缺這個欄位，是不是因為單筆上限被省略（而不是本來就沒存）。
 export function omittedByLimit(trace: OmissionView, field: keyof typeof fieldLayer): boolean {
   return trace.gap === traceSkeletonGap || gapsOf(trace).includes(fieldLayer[field]);
 }
 
+// 資料缺口清單裡的單筆上限代碼改用中文顯示；其他缺口代碼照原樣。
+export function traceGapLabel(gap: string): string {
+  if (gap === traceSkeletonGap) return '因單筆上限只剩骨架';
+  const layer = traceOmissionLayers.find(item => item.gap === gap);
+  return layer ? `因單筆上限省略：${layer.label}` : gap;
+}
+
 // 給觀察者看的中文說明；沒有因上限省略時回 undefined。
 export function traceOmissionNotice(trace: OmissionView): string | undefined {
   const size = typeof trace.omittedOriginalBytes === 'number' ? `${trace.omittedOriginalBytes.toLocaleString()} bytes` : '大小未記錄';
   const over = `這筆私有決策實錄保存時達到 ${size}，超過單筆上限 ${traceRecordLimitBytes.toLocaleString()} bytes`;
-  if (trace.gap === traceSkeletonGap) return `${over}；省略三層內容後仍超過，只剩骨架：步驟的種類與時間、失敗原因的分類、派送收據、已知用量與部署版本。`;
+  // 舊版骨架與保存端直接退回的骨架不一定經過三層省略、也不一定有步驟與部署版本，所以不列舉骨架裡有什麼。
+  if (trace.gap === traceSkeletonGap) return `${over}，只剩骨架；保留了哪些內容，以下方實際列出的步驟與派送收據為準。`;
   const omitted = traceOmissionLayers.filter(layer => gapsOf(trace).includes(layer.gap)).map(layer => layer.label);
   if (!omitted.length) return undefined;
   return `${over}，已依序省略：${omitted.join('、')}。模型回覆、失敗原因與格式修正都保留。`;

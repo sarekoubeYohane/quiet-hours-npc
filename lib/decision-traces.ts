@@ -29,28 +29,32 @@ type TraceDatabase = Pick<D1Database, 'prepare'>;
 const encodedBytes = (body: string) => new TextEncoder().encode(body).byteLength;
 
 const shortText = (value: unknown, max = 64) => typeof value === 'string' && value.length <= max ? value : undefined;
+// 程式產生的代碼只會是小寫英數與連字號（底線）；不符這個形狀的字串一律不進骨架。
+const code = (value: unknown) => { const text = shortText(value); return text && /^[a-z0-9_-]+$/.test(text) ? text : undefined; };
 // 骨架裡的步驟只留種類、對象、來源、時間與程式產生的分類代碼，不附訊息原文或模型內容（ADR 0004）。
 // time-policy 是程式的時間包絡，不是對話內容，整筆保留。
 export function skeletonStep(step: unknown): Record<string, unknown> | undefined {
   if (!step || typeof step !== 'object') return undefined;
   const item = step as Record<string, unknown>;
-  const kind = shortText(item.kind);
+  const kind = code(item.kind);
   if (!kind) return undefined;
-  const base = { kind, ...(shortText(item.actorId, 256) ? { actorId: item.actorId } : {}), ...(shortText(item.source) ? { source: item.source } : {}), ...(typeof item.at === 'number' ? { at: item.at } : {}) };
+  const base = { kind, ...(shortText(item.actorId, 256) ? { actorId: item.actorId } : {}), ...(code(item.source) ? { source: item.source } : {}), ...(typeof item.at === 'number' ? { at: item.at } : {}) };
   if (kind === 'time-policy' && item.source === 'program') return { ...base, data: item.data };
   const data = item.data && typeof item.data === 'object' ? item.data as Record<string, unknown> : {};
   const summary: Record<string, unknown> = { gap: traceSkeletonGap };
   if (kind === 'round-failure') {
     const validation = data.validation && typeof data.validation === 'object' ? data.validation as Record<string, unknown> : {};
-    const name = shortText(data.name), stage = shortText(data.stage), reason = shortText(validation.reason) ?? shortText(data.reason);
+    const name = shortText(data.name), stage = code(data.stage), reason = code(validation.reason) ?? code(data.reason);
     if (name && /^[A-Za-z]+$/.test(name)) summary.name = name;
     if (stage) summary.stage = stage;
-    if (reason && /^[a-z0-9_-]+$/.test(reason)) summary.reason = reason;
+    if (reason) summary.reason = reason;
   }
   return { ...base, data: summary };
 }
+// 部署版本只留 currentEnvironment() 的固定欄位。
+const deploymentKeys = ['name', 'label', 'commit', 'builtAt', 'builtAtLabel', 'caption'];
 const deploymentReceipt = (value: unknown) => value && typeof value === 'object'
-  ? Object.fromEntries(Object.entries(value).filter(([, item]) => shortText(item, 256) !== undefined))
+  ? Object.fromEntries(Object.entries(value).filter(([key, item]) => deploymentKeys.includes(key) && shortText(item, 256) !== undefined))
   : undefined;
 
 export function omitDecisionTraceContent(trace: DecisionTrace, reason: string, unknownCredentials = false, originalBytes?: number): DecisionTrace {
@@ -82,7 +86,7 @@ export function omitDecisionTraceContent(trace: DecisionTrace, reason: string, u
     resultVersion: trace.resultVersion, outcome: trace.outcome, lastKnownStage: trace.lastKnownStage,
     dispatches: receipts, dispatchCount: trace.dispatches.length,
     // The finite round envelope is program metadata, not transcript content.
-    gap: reason, gaps: [reason,...(Array.isArray(trace.gaps)?trace.gaps.filter((gap):gap is string=>typeof gap==='string'&&gap.length<=256).slice(0,16):[])],
+    gap: reason, gaps: [reason,...(Array.isArray(trace.gaps)?trace.gaps.filter((gap):gap is string=>typeof gap==='string'&&gap.length<=256&&gap!==reason).slice(0,16):[])],
     steps: unknownCredentials?[]:Array.isArray(trace.steps)?trace.steps.slice(0,256).map(skeletonStep).filter(step=>step!==undefined):[],
     deployment: unknownCredentials?undefined:deploymentReceipt(trace.deployment), redacted: unknownCredentials||trace.redacted === true, omittedOriginalBytes: originalBytes,acceptedAt:trace.acceptedAt,checkpoints:trace.checkpoints,timePolicy:trace.timePolicy,accounting:trace.accounting,
   };

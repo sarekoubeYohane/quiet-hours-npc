@@ -7,7 +7,7 @@ import type { CandidateFailureReason } from '@/lib/model-adapter';
 import { Button } from '@/components/ui/button';
 import { readWorldResponse } from '@/lib/world-response';
 import { providerReasoning } from '@/lib/provider-api';
-import { omittedByLimit, traceOmissionNotice } from '@/lib/decision-trace-omission';
+import { omittedByLimit, traceGapLabel, traceOmissionNotice } from '@/lib/decision-trace-omission';
 
 // Read-only observer view. These records never become part of World or NPC input.
 type Trace = {
@@ -92,7 +92,7 @@ export default function DecisionTraces({worldEndpoint='/api/world',operationId,l
       <p>下列解析、效果及分支可能只是候選；世界是否提交以本操作提交狀態為準。</p>
       {shown.redacted&&<p>包含憑證遮蔽；顯示內容不是逐位元原件。</p>}
       {traceOmissionNotice(shown)&&<p role="status" aria-label="單筆上限省略說明">{traceOmissionNotice(shown)}</p>}
-      {(shown.gaps??[]).length>0&&<div role="status"><h3>資料缺口</h3><ul>{(shown.gaps??[]).map((gap,i)=><li key={i}>{gap}</li>)}</ul></div>}
+      {(shown.gaps??[]).length>0&&<div role="status"><h3>資料缺口</h3><ul>{(shown.gaps??[]).map((gap,i)=><li key={i}>{traceGapLabel(gap)}</li>)}</ul></div>}
       <h3>實際模型派送</h3>
       {!shown.dispatches.length&&<p>沒有已保存的模型派送。程式續做不會捏造模型呼叫。</p>}
       {shown.dispatches.map(dispatch=><article key={dispatch.sequence} style={{display:'grid',gap:10,minWidth:0,borderTop:'1px solid #445365',paddingTop:12}}>

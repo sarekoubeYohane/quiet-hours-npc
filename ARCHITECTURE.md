@@ -155,7 +155,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `host-operations.ts` | 各項操作的 handler 表 `hostOperations`：受理前各時點的檢查與取得租約後的 `run`（推進、介入、直接控制、設定類、需要派送模型的準備工作）。`runHostOperation`、`acceptHostOperation` 是帶上這張表的入口 |
 | `acceptance-scene.ts` | 最小驗收場景的進出（原世界 gzip 備份）與給 client 的投影 `worldForClient` |
 | `entry-rules.ts` | 進出規則的型別與常數，沒有邏輯 |
-| `decision-traces.ts` | 私密決策追溯的 D1 存取；單筆超限仍放不下時的骨架（`omitDecisionTraceContent`、`skeletonStep`） |
+| `decision-traces.ts` | 私有決策實錄的 D1 存取；單筆超限仍放不下時的骨架（`omitDecisionTraceContent`、`skeletonStep`） |
 | `decision-trace-omission.ts` | 私有決策實錄超過單筆上限時依序省略的三層、骨架代碼與給分析頁的中文說明（#382）；不引用伺服器端模組，分析頁也用它 |
 | `decision-trace-capture.ts` | 記憶體內的 trace builder。沒有對象人物的派送預設只留收據（不存送出內容與回覆）；經模型任務 module 派送的才保存內容，人物卡判讀例外（只留收據）。每個保存點量測大小，超過單筆上限就依 `decision-trace-omission.ts` 逐層省略，仍超限才轉骨架（#382） |
 | `operation-evidence.ts` | 給觀察者的操作證據，64 KiB allowlist |

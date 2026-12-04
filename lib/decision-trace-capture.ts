@@ -106,17 +106,20 @@ export function createDecisionTrace(context: Pick<DecisionTrace,'operationId'|'r
       delete trace.result;
     }
   };
-  const snapshot=()=>{
-    if(!omitContent()){
-      let measured=new TextEncoder().encode(JSON.stringify(trace)).byteLength;
-      if(measured>decisionTraceLimits.recordBytes&&!omittedOriginalBytes){omittedOriginalBytes=measured;trace.omittedOriginalBytes=measured;}
-      while(measured>decisionTraceLimits.recordBytes&&omissionLayer<4){
-        omitNextLayer();
-        if(omissionLayer<4)measured=new TextEncoder().encode(JSON.stringify(trace)).byteLength;
-      }
-    }
+  const clean=()=>{
     const value=unknownCredentials?omitDecisionTraceContent(trace,'credential-redaction-unavailable',true):omissionLayer>=4?omitDecisionTraceContent(trace,traceSkeletonGap,false,omittedOriginalBytes):trace;
     const cleaned=scrub(value) as DecisionTrace;cleaned.redacted=trace.redacted||unknownCredentials;return cleaned;
+  };
+  // 量的是遮蔽後實際要保存的內容，與 saveDecisionTrace 的判斷一致，保存端就不會跳過分層直接轉骨架。
+  const snapshot=()=>{
+    let cleaned=clean();
+    while(!omitContent()){
+      const measured=new TextEncoder().encode(JSON.stringify(cleaned)).byteLength;
+      if(measured<=decisionTraceLimits.recordBytes)break;
+      if(!omittedOriginalBytes){omittedOriginalBytes=measured;trace.omittedOriginalBytes=measured;}
+      omitNextLayer();cleaned=clean();
+    }
+    return cleaned;
   };
   const checkpoints:{sequence:number;startedAt:number;completedAt?:number}[]=[];trace.checkpoints=checkpoints;
   const persist=async()=>{if(checkpoint){

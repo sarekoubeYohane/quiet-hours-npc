@@ -61,6 +61,7 @@ test('回滾回合超過單筆上限時只省略世界快照：失敗原因、�
   assert.match(notice,new RegExp(t.omittedOriginalBytes.toLocaleString()));assert.match(notice,new RegExp(limit.toLocaleString()));
   assert.match(notice,/每次派送的世界快照/);assert.doesNotMatch(notice,/請求本文、|請求本文。/);
   assert.match(notice,/模型回覆、失敗原因與格式修正都保留/);
+  assert.equal(omission().traceGapLabel('world-snapshots-omitted'),'因單筆上限省略：每次派送的世界快照');assert.equal(omission().traceGapLabel('checkpoint-write-failed'),'checkpoint-write-failed');
  }finally{r.restore();}
 });
 
@@ -118,6 +119,9 @@ test('前三層都省略仍超限時退回骨架，骨架仍有所有步驟的�
   for(const step of t.steps.filter(step=>step.kind==='adjudication-format-retry'))assert.equal(step.data.message,undefined);
   for(const dispatch of t.dispatches)assert.equal(dispatch.responseBody,undefined);
   assert.match(omission().traceOmissionNotice(t),/只剩骨架/);
+  assert.equal(t.gaps.filter(gap=>gap==='single-record-limit').length,1,'骨架的缺口不重複');
+  assert.deepEqual(Object.keys(t.deployment).sort(),['builtAt','builtAtLabel','caption','commit','label','name']);
+  assert.equal(omission().traceGapLabel('single-record-limit'),'因單筆上限只剩骨架');
  }finally{r.restore();}
 });
 
