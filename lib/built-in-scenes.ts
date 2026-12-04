@@ -65,4 +65,49 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
     { id: 'washbasin', name: '洗手台', roomId: 'bathroom', state: {} },
     { id: 'bathtub', name: '浴缸', roomId: 'bathroom', state: {} },
   ],
+}, {
+  id: 'convenience-store', version: 1, shared: true, name: '便利商店',
+  note: '賣場供顧客購物與內用，後方的倉庫供員工使用。',
+  access: { building: 'public', rooms: { stockroom: 'workers' } },
+  rooms: [
+    { id: 'sales-floor', name: '賣場' },
+    { id: 'stockroom', name: '倉庫' },
+  ],
+  connections: [
+    { id: 'stockroom-door', name: '倉庫門', rooms: ['sales-floor', 'stockroom'], state: 'open' },
+  ],
+  objects: [
+    { id: 'counter', name: '櫃檯', roomId: 'sales-floor', state: {} },
+    { id: 'shelves', name: '貨架', roomId: 'sales-floor', state: {} },
+    { id: 'refrigerated-case', name: '冷藏櫃', roomId: 'sales-floor', state: {} },
+    { id: 'microwave', name: '微波爐', roomId: 'sales-floor', state: {} },
+    { id: 'coffee-machine', name: '咖啡機', roomId: 'sales-floor', state: {} },
+    { id: 'seating', name: '內用座位', roomId: 'sales-floor', state: {} },
+    { id: 'stockroom-rack', name: '倉庫層架', roomId: 'stockroom', state: {} },
+    { id: 'boxes', name: '紙箱堆', roomId: 'stockroom', state: {} },
+    { id: 'cart', name: '推車', roomId: 'stockroom', state: {} },
+    { id: 'staff-locker', name: '員工置物櫃', roomId: 'stockroom', state: {} },
+  ],
+}, {
+  id: 'restaurant', version: 1, shared: true, name: '餐館',
+  note: '用餐區對外開放，廚房供員工備餐。',
+  access: { building: 'public', rooms: { kitchen: 'workers' } },
+  rooms: [
+    { id: 'dining-room', name: '用餐區' },
+    { id: 'kitchen', name: '廚房' },
+  ],
+  connections: [
+    { id: 'kitchen-door', name: '廚房門', rooms: ['dining-room', 'kitchen'], state: 'open' },
+  ],
+  objects: [
+    { id: 'window-table', name: '靠窗餐桌', roomId: 'dining-room', state: {} },
+    { id: 'wall-table', name: '靠牆餐桌', roomId: 'dining-room', state: {} },
+    { id: 'order-counter', name: '點餐櫃檯', roomId: 'dining-room', state: {} },
+    { id: 'drink-fridge', name: '飲料冰箱', roomId: 'dining-room', state: {} },
+    { id: 'utensil-cabinet', name: '餐具櫃', roomId: 'dining-room', state: {} },
+    { id: 'stove', name: '爐台', roomId: 'kitchen', state: { 爐火: '關閉' } },
+    { id: 'sink', name: '水槽', roomId: 'kitchen', state: {} },
+    { id: 'fridge', name: '冰箱', roomId: 'kitchen', state: {} },
+    { id: 'prep-counter', name: '備料檯', roomId: 'kitchen', state: {} },
+  ],
 }];
