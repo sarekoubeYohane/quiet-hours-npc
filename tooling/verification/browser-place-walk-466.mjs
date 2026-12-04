@@ -31,11 +31,19 @@ try {
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: outputFiles[0].text });
 
-  for (const mode of ['open', 'path', 'closed', 'reduce', 'switch', 'hide']) {
+  for (const mode of ['open', 'path', 'long', 'closed', 'reduce', 'switch', 'hide']) {
     const before = structuredClone(fixtures.configuredWorld()), world = structuredClone(before);
     before.contextId = world.contextId = mode;
     before.objects = [{ id: 'note', label: '信紙', lifecycle: 'active', holder: 'river', region: 'lobby', state: {} }];
     world.objects = [{ ...before.objects[0], region: 'loft' }];
+    if (mode === 'long') {
+      // 兩間房都因世界中的物件而加高；人物須先走到共用牆中央的門，再走回另一房的站位。
+      for (const region of ['lobby', 'loft']) for (let i = 0; i < 126; i++) {
+        const object = { id: region + '-book-' + i, label: '書', lifecycle: 'active', region, holder: null, state: {} };
+        before.objects.push(object);
+        world.objects.push(object);
+      }
+    }
     world.scene.doors['loft-door'] = mode === 'closed' ? 'closed' : 'open';
     world.turn++;
     world.characters[0].region = 'loft';
@@ -67,7 +75,10 @@ try {
             const room = el.getBoundingClientRect();
             return px < room.left || px > room.right || py < room.top || py > room.bottom;
           });
-          samples.push({ x, opacity: Number(actual.opacity), aligned: Math.abs(x - parseFloat(holding.left)) < 2, outdoors });
+          const door = document.querySelector('.place-door').getBoundingClientRect();
+          const atDoor = Math.hypot(door.x + door.width / 2 - px, door.y + door.height / 2 - py) < 24;
+          const duration = Math.max(0, ...actor.getAnimations().map(a => Number(a.effect.getTiming().duration)));
+          samples.push({ x, opacity: Number(actual.opacity), aligned: Math.abs(x - parseFloat(holding.left)) < 2, outdoors, atDoor, duration });
           if (mode === 'switch' && window.playing.includes(true)) {
             [...document.querySelectorAll('button')].find(button => button.textContent === '清單').click();
           }
@@ -92,10 +103,47 @@ try {
     assert.deepEqual(result.playing, mode === 'reduce' ? [] : [true, false]);
     if (mode === 'open') assert.ok(result.samples.some(s => s.x > result.start + 3 && s.x < result.end - 3), '人物實際經過中間格子');
     if (mode === 'path') assert.ok(result.samples.some(s => s.outdoors), '人物經過房間外的小路');
+    if (mode === 'long') {
+      assert.equal(Math.max(...result.samples.map(s => s.duration)), 2000);
+      assert.ok(result.samples.some(s => s.atDoor), '長路線加速仍經過實際門口');
+    }
     if (mode === 'closed') assert.ok(result.samples.some(s => s.opacity < .5), '無路時淡出淡入');
     if (mode === 'reduce') assert.equal(result.samples.at(-1).x, result.end);
     console.log(mode, result.ms ?? 'switched', 'ms,', result.samples.length, 'frames');
   }
+  await page.evaluate(() => { document.querySelector('#fixture').hidden = false; });
+  const before = structuredClone(fixtures.configuredWorld()), after = structuredClone(before);
+  before.contextId = after.contextId = 'sequence';
+  after.turn++;
+  after.scene.doors['loft-door'] = 'open';
+  after.characters[1].region = 'lobby';
+  const move = (id, actor, fromRegion, toRegion) => ({ id, actor, kind: 'move', scene: { from: 'studio', to: 'studio', fromRegion, toRegion } });
+  after.events.push(move('first', 'river', 'lobby', 'loft'), move('second', 'cedar', 'loft', 'lobby'), move('third', 'river', 'loft', 'lobby'));
+  await page.evaluate(before => window.show(before), before);
+  await page.waitForFunction(() => parseFloat(document.querySelector('[data-character-id="cedar"]').style.left) >= 288);
+  const order = await page.evaluate(after => new Promise((done, reject) => {
+    const positions = () => Object.fromEntries([...document.querySelectorAll('.place-character')].map(el => {
+      const s = getComputedStyle(el); return [el.dataset.characterId, [parseFloat(s.left), parseFloat(s.top)]];
+    }));
+    let last = positions();
+    const moving = [], started = performance.now();
+    window.playing.length = 0;
+    window.show(after);
+    function sample() {
+      const points = positions();
+      for (const [id, [x, y]] of Object.entries(points)) {
+        if (Math.hypot(x - last[id][0], y - last[id][1]) > .2 && moving.at(-1) !== id) moving.push(id);
+      }
+      last = points;
+      if (window.playing.at(-1) === false) done({ moving, playing: [...window.playing], ms: Math.round(performance.now() - started) });
+      else if (performance.now() - started > 15000) reject(Error('多人移動未結束'));
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }), after);
+  assert.deepEqual(order.moving, ['river', 'cedar', 'river']);
+  assert.deepEqual(order.playing, [true, false]);
+  console.log('sequence', JSON.stringify(order));
   assert.deepEqual(errors, []);
   console.log('Chromium ' + browser.version());
 } finally {

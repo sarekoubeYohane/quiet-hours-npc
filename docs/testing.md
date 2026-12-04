@@ -104,7 +104,7 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 ## 瀏覽器驗證
 
-俯視圖移動雛形（#466）可執行 `node tooling/verification/browser-place-walk-466.mjs`。它在實際 Chromium 載入 `PixelWorld` 並回放前後世界快照，逐幀核對人物與持有物的位置、穿門、經過戶外小路、關門時的透明度、減少動態與切換清單。輸出每例的實際耗時與畫格數；`CHROMIUM_EXECUTABLE` 可指定本機瀏覽器。
+俯視圖移動（#466、#479）可執行 `node tooling/verification/browser-place-walk-466.mjs`。它在實際 Chromium 載入 `PixelWorld` 並回放前後世界快照，逐幀核對穿門、小路、關門淡出淡入、人物及持有物、減少動態與切換檢視。三筆連續移動檢查人物逐一出發及同一人物再次出發，長路徑檢查動畫時長為兩秒且途中穿門。輸出包括畫格數與實際觀察耗時。`CHROMIUM_EXECUTABLE` 可指定本機瀏覽器。
 
 `tooling/verification/` 有約 105 個 `browser*.mjs` Playwright runner，用真的 `WorldApp`、API handler 與 SQLite，模型以 fixture 取代。除了 `browser-built-navigation.mjs`（即 `pnpm test:built-navigation`，需先 `pnpm build:production`）之外都是手動執行，不在 CI 內。
 

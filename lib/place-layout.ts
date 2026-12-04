@@ -31,7 +31,7 @@ function rankedCells(room: Rect, rank: (dx: number, dy: number) => number): Cell
   for (let dy = 0; dy < room.h; dy++) for (let dx = 0; dx < room.w; dx++) cells.push({ x: room.x + dx, y: room.y + dy, rank: rank(dx, dy) });
   return cells.sort((a, b) => a.rank - b.rank || a.y - b.y || a.x - b.x).map(({ x, y }) => ({ x, y }));
 }
-const standingCells = (room: Rect) => rankedCells(room, standingRank);
+export const standingCells = (room: Rect) => rankedCells(room, standingRank);
 // 物件的順序與人物相反：先用人物最後才會站的格子，所以東西不多時，物件出現或消失不會擠動人物。
 // 最上面一列畫著矮牆，留到最後才放。
 const objectCells = (room: Rect) => rankedCells(room, (dx, dy) => (dy ? 3 - standingRank(dx, dy) : 4));
