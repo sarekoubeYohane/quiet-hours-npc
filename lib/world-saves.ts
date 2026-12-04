@@ -1,6 +1,8 @@
 import { saveUuidPattern } from './save-identities';
 import { database } from './store';
 import type { World } from './world';
+import type { CityMapPosition } from './city-map-positions';
+import { cityLocationId } from './world-configuration';
 
 export type WorldSave = { id:string; name:string; createdAt:number; turn:number; minute:number; version:number; originalOpeningAvailable:boolean;savedFrom?:{id:string;name:string;version:number;turn:number;minute:number} };
 export type SaveBinding = { accountOwner:string; storageOwner:string; saveId:string|null; accountWorkspace:boolean };
@@ -20,6 +22,18 @@ export async function listWorldSaves(owner:string):Promise<WorldSave[]> {
     .all<{id:string;name:string;created_at:number;original_opening:string|null;saved_from:string|null;state:string;version:number}>();
   return results.map(row=>{const world=JSON.parse(row.state) as World;return {id:row.id,name:row.name,createdAt:row.created_at,
     turn:world.turn,minute:world.minute,version:row.version,originalOpeningAvailable:row.original_opening!==null,...(row.saved_from?{savedFrom:JSON.parse(row.saved_from)}:{})};});
+}
+
+/** 開局簡圖是存檔的觀察資料。只取該帳號選定一局的座標，不交給主持執行層。 */
+export async function observationSave(owner: string, id: string) {
+  const row = await database().prepare(`SELECT s.name, s.original_opening IS NOT NULL AS can_restart,
+    CASE WHEN json_valid(s.original_opening) THEN json_extract(s.original_opening,'$.body.mapPositions') END AS positions
+    FROM world_saves s JOIN worlds w ON w.owner=s.storage_owner WHERE s.owner=? AND s.id=?`)
+    .bind(owner, id).first<{ name: string; can_restart: number; positions: string | null }>();
+  if (!row) return;
+  const positions = row.positions ? JSON.parse(row.positions) as CityMapPosition[] : [];
+  return { id, name: row.name, originalOpeningAvailable: !!row.can_restart,
+    mapPositions: positions.map(p => ({ ...p, placeId: cityLocationId(p.placeId) })) };
 }
 
 /** The account workspace: the operation ledger for paid model work that belongs to no world save. */

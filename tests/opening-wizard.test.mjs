@@ -35,6 +35,19 @@ async function prepared(f,{twoPlaces=false,twoPeople=false}={}){
  const saved=await f.post(f.openings,{id,version:0,body},'/api/opening-drafts');assert.equal(saved.status,200,JSON.stringify(saved.body));return {id,body,card,scene,draft:saved.body};
 }
 async function controlled(run){const f=await fixture(),old=globalThis.fetch;globalThis.fetch=async()=>Response.json({usage:{prompt_tokens:2,completion_tokens:2},choices:[{message:{content:'{"bonuses":[]}'}}]});try{await run(f);}finally{globalThis.fetch=old;f.db.close();}}
+test('重開草稿與從原始開局另建時保留自選城市位置，整份世界沿用原候選',()=>controlled(async f=>{
+ const {id,body,draft}=await prepared(f,{twoPlaces:true});
+ const mapPositions=[{placeId:'work',x:0,y:1},{placeId:'home',x:1,y:0}];
+ const updated=await f.post(f.openings,{id,version:1,body:{...body,mapPositions}},'/api/opening-drafts');
+ assert.equal(updated.status,200,JSON.stringify(updated.body));
+ assert.deepEqual((await f.readOpening(id)).body.draft.body.mapPositions,mapPositions);
+ assert.deepEqual(updated.body.world,draft.world);
+ const saved=await f.post(f.saves,{id,draftId:id,draftVersion:2},'/api/saves');
+ assert.equal(saved.status,201);
+ assert.deepEqual(saved.body.world,draft.world);
+ const restart=await f.post(f.openings,{id:crypto.randomUUID(),version:0,restartSaveId:id},'/api/opening-drafts');
+ assert.deepEqual(restart.body.draft.body.mapPositions,mapPositions);
+}));
 test('draft auto-save resumes with original sources after source edits; restart creates a separate world from original content',()=>controlled(async f=>{
  const {id,body,scene,draft}=await prepared(f);const edited=await f.post(f.scenes,{...scene,shared:undefined,name:'後來改成新屋',version:scene.version,rooms:[{id:'other',name:'新房'}],objects:[]},'/api/scene-templates');assert.equal(edited.status,200,JSON.stringify(edited.body));
  const updated=await f.post(f.openings,{id,version:1,body:{...body,name:'最後名稱',description:'最後確認內容'}},'/api/opening-drafts');assert.equal(updated.status,200);assert.equal(updated.body.world.configuration.locations[0].note,'原始屋況');assert.deepEqual(updated.body.preview.places[0].rooms,draft.preview.places[0].rooms);

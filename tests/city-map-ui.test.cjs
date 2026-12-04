@@ -44,6 +44,18 @@ test('單一場所與缺少出發地的舊旅程仍有穩定、可辨識的位�
   assert.deepEqual(map.unlocated, [{ id: 'cedar', name: '杉', destination: '保密別館' }]);
 });
 
+test('有指定格子的場所依其方位排列，未拖過的場所自動避開，道路仍保留原分鐘與旅客', () => {
+  const { cityMapLayout } = build('city-map-layout');
+  const world = travelingWorld();
+  const map = cityMapLayout(world, [{ placeId: 'studio', x: 1, y: 1 }, { placeId: 'annex', x: 0, y: 1 }]);
+  const [studio, annex, garden] = map.nodes;
+  assert.ok(annex.x + annex.width <= studio.x);
+  assert.equal(studio.y, annex.y);
+  assert.ok(garden.y >= studio.y + studio.height);
+  assert.equal(map.roads[0].minutes, 12);
+  assert.equal(map.roads[0].travelers[0].id, 'cedar');
+});
+
 test('點城市節點切換俯視圖，旅客可選取，切成文字檢視後仍能選場所和讀到途中人物', async () => {
   const ui = await require('./fixtures/place-view-mount.cjs').mount();
   const label = name => document.querySelector('[aria-label="' + name + '"]');

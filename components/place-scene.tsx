@@ -8,11 +8,14 @@ import { worldDoors, worldLocations } from '@/lib/world-configuration';
 import { PixelSprite } from './pixel-sprite';
 import PlaceMap from './place-map';
 import CityMap from './city-map';
+import type { CityMapPosition } from '@/lib/city-map-positions';
 
 const views = [['map', '俯視圖'], ['list', '清單']] as const;
 
 // 自訂城市的場所畫面：預設是俯視圖，可切回文字清單（#438）。沒有城市設定的舊世界不走這裡。
-export default function PlaceScene({ world, selected, onSelect }: { world: World; selected: string; onSelect: (id: string) => void }) {
+export default function PlaceScene({ world, selected, onSelect, mapPositions }: {
+  world: World; selected: string; onSelect: (id: string) => void; mapPositions?: CityMapPosition[];
+}) {
   const [placeId, setPlaceId] = useState('');
   const [view, setView] = useState<typeof views[number][0]>('map');
   const places = worldLocations(world);
@@ -24,7 +27,7 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
   const doors = worldDoors(world).filter(door => door.regions.every(id => roomIds.has(id)));
   const travelers = world.characters.filter(person => person.plan?.journey);
   return <div className="city-scene-layout">
-    {view === 'map' ? <CityMap world={world} placeId={place.id} onPlace={setPlaceId} selected={selected} onSelect={onSelect}/>
+    {view === 'map' ? <CityMap world={world} placeId={place.id} onPlace={setPlaceId} selected={selected} onSelect={onSelect} positions={mapPositions}/>
       : <nav className="city-place-list" aria-label="觀看場所">
         {places.map(item => <button key={item.id} type="button" data-place-id={item.id} aria-label={'觀看' + item.name}
           aria-current={item.id === place.id ? 'location' : undefined} onClick={() => setPlaceId(item.id)}>{item.name}</button>)}
