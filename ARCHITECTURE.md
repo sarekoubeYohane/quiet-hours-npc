@@ -78,7 +78,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 測試裡安排「這項模型任務回覆什麼」 | `lib/scripted-model.ts` 的 `scriptedModel`，經 world route `POST` 的第二個參數 `{ modelTransport }` 帶入；範例見 `tests/model-task-opening-resources-api.test.cjs`、`tests/model-task-setup-work-api.test.cjs`（後者示範經草稿 route 建立待恢復紀錄，再經 world route 帶腳本模型）、`tests/model-task-setup-work-checks-api.test.cjs`（製作工作的派送前檢查與失敗訊息）、`tests/model-task-setup-work-repair-api.test.cjs`（製作工作的格式修正）、`tests/model-task-adjudication-api.test.cjs`（推進回合的世界裁定）、`tests/model-task-npc-decision-api.test.cjs`（NPC 自主決策的格式修正與回想續答；回想服務的 embedding 仍替換 `fetch`）。帶了腳本模型時，那次請求的所有模型任務都由腳本回覆，腳本以 `dispatch.task`（`npc`、`adjudication`、`feelings` 或製作工作名稱）分辨 |
 | 決策追溯與操作證據 | `lib/decision-traces.ts`、`lib/decision-trace-capture.ts`、`lib/decision-trace-omission.ts`、`lib/operation-evidence.ts` |
 | 觀察頁介面 | `components/world-app.tsx`；人物狀態卡在 `components/character-status-board.tsx`，回合紀錄在 `components/round-log.tsx` 與 `lib/observation-log.ts` |
-| 場所畫面 | `components/pixel-world.tsx` 的 `PixelWorld` 只剩舊版固定底圖；有城市設定的世界交給 `components/place-scene.tsx`（選場所、俯視圖與清單切換、門狀態、移動途中），俯視圖在 `components/place-map.tsx`，位置全部來自 `lib/place-layout.ts`。人物圖元件是 `components/pixel-sprite.tsx`。樣式在 `app/place-view.css`（由 `app/globals.css` 引入） |
+| 場所畫面 | `components/pixel-world.tsx` 的 `PixelWorld` 只剩舊版固定底圖；有城市設定的世界交給 `components/place-scene.tsx`（選場所、俯視圖與清單切換、門狀態、移動途中），俯視圖在 `components/place-map.tsx`，位置全部來自 `lib/place-layout.ts`；俯視圖上的物件（說明框顯示名稱與物件狀態）在 `components/place-item.tsx`，物件用什麼圖只在其中的 `ItemArt` 決定，目前一律是程式畫的通用替代圖（#439）。人物圖元件是 `components/pixel-sprite.tsx`。樣式在 `app/place-view.css`（由 `app/globals.css` 引入） |
 | 開局人物卡 | `components/opening-character-cards.tsx` 提供選人、頭像與能力／身體需求比較。 |
 | 開局起點的來源與採納 | `lib/opening-starts.ts` 按人物及場所實例保留玩家選定的場所、房間；`lib/opening-authoring.ts` 標記自動預填。 |
 | 核對開局與返回編輯 | `components/opening-review.tsx` 依本局人物、房間與道路顯示核對結果，記下原項的展開、焦點和捲動位置。 |
@@ -271,7 +271,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `opening-relationship-generation.ts` | 用模型從開局描述抽出住處、工作、關係 |
 | `opening-authoring.ts` | 瀏覽器端 helper：自動預填、把成品帶回開局草稿 |
 | `pixel-scene.ts` | 舊版固定地圖的座標與走位 |
-| `place-layout.ts` | 場所配置的純投影（#434、#438）：`placeLayout(world, placeId)` 只讀世界，算出俯視格子上的房間矩形與人物格子，同一個世界狀態結果固定；`cellBox` 是格子座標換成畫面位置的唯一換算處，`tileSize` 與房間預設格數是暫定值。只給畫面用，不寫回世界、不進 NPC 輸入 |
+| `place-layout.ts` | 場所配置的純投影（#434、#438、#439）：`placeLayout(world, placeId)` 只讀世界，算出俯視格子上的房間矩形、人物格子（含各自持有的物件 `holding`）與物件格子 `objects`（#439：未被持有且仍存在的物件各佔一格，不與人物或其他物件同格，放不下時房間往下加大），同一個世界狀態結果固定；`cellBox` 是格子座標換成畫面位置的唯一換算處，`tileSize` 與房間預設格數是暫定值。只給畫面用，不寫回世界、不進 NPC 輸入 |
 
 ### 帳號、存檔、儲存
 

@@ -145,7 +145,7 @@ test('historical city compatibility: a saved journey occupies world time, surviv
     await ui.render(finished.world);
     scene=document.querySelector('[aria-label="目前觀看場所"]');
     assert.match(scene.textContent,/客廳.*雨槐/);
-    // 俯視圖還沒有畫物件（#439），物件與狀態在清單檢視。
+    // 這裡檢查的是清單檢視的文字；俯視圖上的物件見 tests/place-items-ui.test.cjs（#439）。
     await ui.list();
     scene=document.querySelector('[aria-label="目前觀看場所"]');
     assert.match(scene.textContent,/台燈.*關閉/);

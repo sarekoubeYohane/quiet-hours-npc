@@ -3,7 +3,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');
-const { writeFile } = require('node:fs/promises');
 const { configuredWorld } = require('./fixtures/world-configuration.cjs');
 const build = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, name + '.cjs'));
 
@@ -22,7 +21,7 @@ test('every room of the place is laid out without overlap, from the world alone'
   assert.ok(!overlaps(layout.rooms[0], layout.rooms[1]), 'rooms never overlap');
   for (const room of layout.rooms) assert.ok(room.x + room.w <= layout.cols && room.y + room.h <= layout.rows, 'rooms fit the reported grid');
   assert.deepEqual(placeLayout(world, 'annex').rooms.map(room => room.id), ['vault']);
-  assert.deepEqual(placeLayout(world, 'nowhere'), { cols: 0, rows: 0, rooms: [], characters: [] });
+  assert.deepEqual(placeLayout(world, 'nowhere'), { cols: 0, rows: 0, rooms: [], characters: [], objects: [] });
 });
 
 test('the same world state always gives the same layout', () => {
@@ -76,36 +75,7 @@ test('grid cells turn into screen boxes in one place', () => {
   assert.deepEqual(cellBox({ x: 1, y: 0 }), { left: tileSize, top: 0, width: tileSize, height: tileSize });
 });
 
-async function mount() {
-  const { Window } = await import('happy-dom');
-  const window = new Window({ url: 'https://test.invalid' });
-  for (const name of [...Object.getOwnPropertyNames(window).filter(name => /^(HTML|SVG|Event|CustomEvent|ShadowRoot)/.test(name)), 'window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'DocumentFragment',
-    'MutationObserver', 'ResizeObserver', 'getComputedStyle', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame']) {
-    Object.defineProperty(globalThis, name, { configurable: true, value: typeof window[name] === 'function' && ['getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'].includes(name)
-      ? window[name].bind(window) : window[name] });
-  }
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  const React = require('react');
-  const { createRoot } = require('react-dom/client');
-  const esbuild = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }));
-  const { outputFiles } = await esbuild.build({
-    entryPoints: ['components/pixel-world.tsx'], bundle: true, write: false, platform: 'node', format: 'cjs',
-    jsx: 'automatic', alias: { '@': process.cwd() }, external: ['react', 'react/*', 'react-dom', 'react-dom/*'],
-  });
-  const code = outputFiles[0].text.replace(/require\("(react(?:-dom)?(?:\/[^" ]+)?)"\)/g, (_, name) => 'require(' + JSON.stringify(require.resolve(name)) + ')');
-  const output = path.join(process.env.QUIET_HOURS_TEST_BUILD, 'place-view-app.cjs');
-  await writeFile(output, code);
-  const PixelWorld = require(output).default;
-  const root = createRoot(document.body.appendChild(document.createElement('div')));
-  const selected = [];
-  return {
-    React, selected,
-    render: world => React.act(async () => root.render(React.createElement(PixelWorld, {
-      world, selected: selected.at(-1) || '', onSelect: id => selected.push(id), onPlayingChange() {},
-    }))),
-    close: async () => { await React.act(async () => root.unmount()); await window.happyDOM.close(); },
-  };
-}
+const { mount } = require('./fixtures/place-view-mount.cjs');
 const view = label => [...document.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button => button.textContent === label);
 const pixels = value => Number(String(value).replace('px', ''));
 
