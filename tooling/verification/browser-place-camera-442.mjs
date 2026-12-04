@@ -22,6 +22,7 @@ const css = await readFile('app/place-view.css', 'utf8');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(15000);
   await page.route('**/*', route => route.abort());
   await page.setContent('<meta name="viewport" content="width=device-width"><main></main>');
   await page.addStyleTag({ content: css });
@@ -72,7 +73,7 @@ try {
   await touch('touchMove', [-30]);
   await touch('touchEnd', []);
   assert.ok((await map.boundingBox()).x < pinched.x - 10);
-  await page.getByRole('combobox', { name: '觀看場所' }).selectOption('annex');
+  await page.getByRole('button', { name: '觀看保密別館' }).click();
   await fit();
   assert.equal(await page.getByRole('button', { name: '縮小' }).isDisabled(), true);
   // 從分析頁等隱藏的面板直接進場時，舊瀏覽器第一次量不到尺寸。切到觀察頁不會觸發 window.resize。
