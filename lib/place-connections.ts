@@ -46,13 +46,42 @@ function bounds(rooms: Rect[]) {
 
 // 先排與已放房間連線最多的房間；在各邊試放時，優先保留最多連線共用牆，再挑貼合最多房間的位置。
 // 平手沿用範本的房間順序與固定的試放方向；輸出順序仍是範本順序（第一間是入口）。
-export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[]): RoomLayout[] {
+export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[], origins?: ReadonlyMap<string, Cell>): RoomLayout[] {
+  if (!rooms.length) return [];
+  if (origins?.size) {
+    const automatic = arrangeRooms(rooms, links);
+    const placed: RoomLayout[] = [];
+    const remaining = new Set(rooms.map(room => room.id));
+    function reserve(room: RoomLayout) {
+      if (placed.some(other => overlaps(room, other))) return;
+      placed.push(room);
+      remaining.delete(room.id);
+    }
+    // Growing a crowded room can invalidate a saved neighbour's position.
+    for (const room of rooms) {
+      const origin = origins.get(room.id);
+      if (origin) reserve({ ...room, ...origin });
+    }
+    for (const room of automatic) if (remaining.has(room.id)) reserve(room);
+    const pending = rooms.filter(room => remaining.has(room.id));
+    const adjusted = fillGaps(placed, pending, links, true);
+    return rooms.map(room => adjusted.get(room.id)!);
+  }
+  const cells = fillGaps([rooms[0]], rooms.slice(1), links, false);
+  const origin = bounds([...cells.values()]);
+  return rooms.map(room => {
+    const at = cells.get(room.id)!;
+    return { ...room, x: at.x - origin.x, y: at.y - origin.y };
+  });
+}
+
+function fillGaps(placed: RoomLayout[], pending: RoomLayout[], links: RoomLink[], keepOrigin: boolean) {
+  const rooms = [...placed, ...pending];
   const neighbours = new Map(rooms.map(room => [room.id, new Set<string>()]));
   for (const { regions: [a, b] } of links) {
     neighbours.get(a)!.add(b);
     neighbours.get(b)!.add(a);
   }
-  const placed = [rooms[0]], pending = rooms.slice(1);
   while (pending.length) {
     const connected = (id: string) => placed.filter(room => neighbours.get(id)!.has(room.id));
     const counts = pending.map(room => connected(room.id).length);
@@ -60,17 +89,13 @@ export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[]): RoomLayout
     const linked = connected(next.id);
     const choices = placed.flatMap(r => [
       { x: r.x + r.w, y: r.y }, { x: r.x, y: r.y + r.h }, { x: r.x - next.w, y: r.y }, { x: r.x, y: r.y - next.h },
-    ]).map(cell => ({ ...next, ...cell })).filter(candidate => placed.every(room => !overlaps(candidate, room)));
+    ]).map(cell => ({ ...next, ...cell })).filter(candidate => (!keepOrigin || candidate.x >= 0 && candidate.y >= 0) && placed.every(room => !overlaps(candidate, room)));
     const scored = choices.map(room => ({ room, doors: linked.filter(other => sharedWall(room, other)).length,
       touching: placed.filter(other => sharedWall(room, other)).length }));
     scored.sort((a, b) => b.doors - a.doors || b.touching - a.touching);
     placed.push(scored[0].room);
   }
-  const origin = bounds(placed), byId = new Map(placed.map(room => [room.id, room]));
-  return rooms.map(room => {
-    const { x, y } = byId.get(room.id)!;
-    return { ...room, x: x - origin.x, y: y - origin.y };
-  });
+  return new Map(placed.map(room => [room.id, room]));
 }
 
 function entrances(room: Rect): Cell[] {

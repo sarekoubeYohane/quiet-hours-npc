@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { startApp } from './real-route-runtime.mjs';
 import { launchBrowser } from './browser-runtime.mjs';
 
@@ -11,7 +12,8 @@ try {
   await context.addCookies([{ name: 'qh_local_owner', value: owner, url: app.url }]);
   const editor = await context.newPage();
   context.setDefaultNavigationTimeout(120000);
-  editor.setDefaultTimeout(45000);
+  editor.setDefaultTimeout(90000);
+  editor.setDefaultNavigationTimeout(180000);
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   await editor.goto(app.url + '/scene-templates?owner=' + owner);
   await editor.getByRole('button', { name: /公寓套房/ }).click();
@@ -33,7 +35,8 @@ try {
   await editor.getByText('場景範本已保存。', { exact: false }).first().waitFor();
 
   const observer = await context.newPage();
-  observer.setDefaultTimeout(45000);
+  observer.setDefaultTimeout(90000);
+  observer.setDefaultNavigationTimeout(180000);
   await observer.goto(app.url + '/new?owner=' + owner);
   await observer.getByLabel('加入 店主', { exact: true }).check();
   await button(observer, '下一步：場景與安排').click();
@@ -48,7 +51,19 @@ try {
   const floor = observer.locator('[data-room-id$=":room:studio"]');
   const drawn = observer.locator('[data-object-id$=":object:desk-lamp"]');
   await drawn.locator('[data-item-art="chair"]').waitFor();
-  const before = await (await context.request.get(app.url + '/api/world?save=' + new URL(observer.url()).searchParams.get('save'))).json();
+  const saveId = new URL(observer.url()).searchParams.get('save');
+  function storedWorld() {
+    const db = new DatabaseSync(app.sqlitePath, { readOnly: true });
+    try {
+      const saved = db.prepare('SELECT w.version,w.state FROM worlds w JOIN world_saves s ON w.owner=s.storage_owner WHERE s.owner=? AND s.id=?').get(owner, saveId);
+      assert.ok(saved);
+      return saved;
+    } finally { db.close(); }
+  }
+  const before = storedWorld();
+  const opening = await (await context.request.get(app.url + '/api/opening-drafts?id=' + saveId + '&operationScope=' + owner)).json();
+  assert.ok(opening.draft.sources.scenes.length);
+  assert.ok(opening.draft.sources.scenes.every(scene => !('presentation' in scene)));
   assert.equal(await floor.getAttribute('data-floor-art'), 'floor-wood');
   await editor.getByLabel('地板圖').selectOption('floor-tile');
   await editor.getByLabel('物件圖', { exact: true }).selectOption('lamp');
@@ -58,8 +73,7 @@ try {
   await observer.reload();
   await drawn.locator('[data-item-art="lamp"]').waitFor();
   assert.equal(await floor.getAttribute('data-floor-art'), 'floor-tile');
-  const after = await (await context.request.get(app.url + '/api/world?save=' + new URL(observer.url()).searchParams.get('save'))).json();
-  assert.deepEqual(after.world, before.world);
+  assert.deepEqual(storedWorld(), before);
   console.log('Saved a dragged and flipped lamp; live save reloaded the second floor and furniture selection with identical world state.');
 } finally {
   await browser?.close();

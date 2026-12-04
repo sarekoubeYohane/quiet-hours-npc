@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const submitted=parseJson(text);if(!submitted||typeof submitted!=='object'||!matchesScope(authoringScope(user.userId),(submitted as {accountScope?:unknown}).accountScope))return reply(accountScopeMismatch,409);
     const draftInput={...submitted as Record<string,unknown>};delete draftInput.accountScope;
     const parsed = sceneTemplateSave.safeParse(draftInput);
-    if (!parsed.success) return reply({ error: parsed.error.issues.find(issue => issue.path[0] === 'presentation' && issue.code === 'custom')?.message ?? '請確認場所名稱、房間、連接及物件資料。' }, 400);
+    if (!parsed.success) return reply({ error: parsed.error.issues.find(issue => issue.path[0] === 'presentation' && issue.code === 'custom')?.message ?? (parsed.error.issues.some(issue => issue.path[0] === 'presentation') ? '請確認房間尺寸（2–32 格）、起點（0–128 格）及家具的整數格子。' : undefined) ?? '請確認場所名稱、房間、連接及物件資料。' }, 400);
 
     const { id, version, ...draft } = parsed.data;
     const body = JSON.stringify(draft);

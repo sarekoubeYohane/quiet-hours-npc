@@ -35,6 +35,14 @@ export type SceneTemplate = SceneTemplateDraft & {
   shared: boolean;
 };
 
+// Opening drafts freeze story inputs; observers always resolve the live template separately.
+export function sceneForOpening(scene: SceneTemplate): SceneTemplate {
+  if (!scene.presentation) return scene;
+  const story = { ...scene };
+  delete story.presentation;
+  return story;
+}
+
 export const sceneTemplateSave = sceneTemplateDraft.extend({
   id: identifier,
   version: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1),
