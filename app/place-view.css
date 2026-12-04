@@ -82,3 +82,9 @@
 .scene-furniture-grid button[aria-pressed="true"]{outline:2px solid #e7c58f;outline-offset:-2px;z-index:1}
 .scene-furniture-grid button img{position:absolute;height:100%;width:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
 .scene-furniture-grid button span{position:relative;align-self:end;background:#111b;font-size:.7rem}
+
+.scene-room-editor{margin-block:1rem}
+.scene-room-scroll{overflow:auto;max-height:24rem;max-width:100%;contain:inline-size;margin-block:.8rem}
+.scene-room-grid{position:relative;background-color:#192131;background-image:linear-gradient(to right,#404954 1px,transparent 1px),linear-gradient(to bottom,#404954 1px,transparent 1px)}
+.scene-room-grid button{position:absolute;box-sizing:border-box;border:2px solid #8b99ad;background:#314a60cc;color:#fff;touch-action:none;cursor:grab}
+.scene-room-grid button[aria-pressed="true"]{border-color:#e7c58f;z-index:1}

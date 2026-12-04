@@ -1,5 +1,6 @@
 'use client';
 
+import SceneRoomEditor from './scene-room-editor';
 import SceneFurnitureEditor from './scene-furniture-editor';
 import {useRouter} from 'next/navigation';
 import {returnOpeningAsset} from '@/lib/opening-authoring';
@@ -253,7 +254,7 @@ export default function SceneTemplateEditor({originalAccountScope,returnTo}:{ori
           onClick={() => setDraft({ ...draft, objects: [...draft.objects, {
             id: crypto.randomUUID(), name: '', roomId: draft.rooms[0].id, state: [],
           }] })}>新增文字物件</button>
-        </details><SceneFurnitureEditor key={draft.id} rooms={draft.rooms} objects={draft.objects} presentation={draft.presentation} onChange={presentation => setDraft({ ...draft, presentation })}/><section className="scene-template-preview" aria-label="預設場景美術">
+        </details><SceneRoomEditor key={draft.id + '-rooms'} rooms={draft.rooms} objects={draft.objects} connections={draft.connections} presentation={draft.presentation} onChange={presentation => setDraft({ ...draft, presentation })}/><SceneFurnitureEditor key={draft.id} rooms={draft.rooms} objects={draft.objects} presentation={draft.presentation} onChange={presentation => setDraft({ ...draft, presentation })}/><section className="scene-template-preview" aria-label="預設場景美術">
           <h2>{draft.name || '場所預覽'}</h2>
           {draft.rooms.map(room => <div key={room.id}>
             <h3>{room.name || '未命名房間'}</h3>

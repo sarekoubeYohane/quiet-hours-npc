@@ -30,6 +30,7 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
   const furniture = objects.filter(object => object.roomId === room.id);
   const item = furniture.find(object => object.id === itemId) ?? furniture[0];
   const material = presentation.rooms?.[room.id] ?? {};
+  const size = material.size ?? defaultRoomSize;
   const settings = item && presentation.objects?.[item.id];
   const layout = placeRoomObjects(furniture.map(object => object.id), 0, {
     room: () => material, object: id => ({ ...presentation.objects?.[id], regionId: room.id }),
@@ -47,7 +48,7 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
     start.current = null;
     if (Math.hypot(event.clientX - initial.x, event.clientY - initial.y) < 4) return;
     const rect = board.current.getBoundingClientRect();
-    const x = Math.floor((event.clientX - rect.left) / rect.width * defaultRoomSize.w);
+    const x = Math.floor((event.clientX - rect.left) / rect.width * size.w);
     const y = Math.floor((event.clientY - rect.top) / rect.height * layout.h);
     setObject(id, { cell: { x, y } });
   }
@@ -61,8 +62,9 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
       <ArtChoice label="地板圖" choices={artChoices.floors} value={material.floor} change={floor => setMaterial({ floor })}/>
       <ArtChoice label="矮牆圖" choices={artChoices.walls} value={material.wall} change={wall => setMaterial({ wall })}/>
     </div>
+    {layout.h > size.h && <p className="hint">家具超過選定尺寸。第 {size.h + 1} 列起由系統自動安置；可放大房間來手動擺放這些格子。</p>}
     <div ref={board} className="scene-furniture-grid" aria-label={room.name + '的擺設'} style={{
-      aspectRatio: defaultRoomSize.w + '/' + layout.h, backgroundSize: (100 / defaultRoomSize.w) + '% ' + (100 / layout.h) + '%' + ', ' + (100 / defaultRoomSize.w) + '% ' + (100 / layout.h) + '%' + (floor ? ', 128px 128px' : ''),
+      aspectRatio: size.w + '/' + layout.h, backgroundSize: (100 / size.w) + '% ' + (100 / layout.h) + '%' + ', ' + (100 / size.w) + '% ' + (100 / layout.h) + '%' + (floor ? ', 128px 128px' : ''),
       backgroundImage: 'linear-gradient(to right, #818594 1px, transparent 1px), linear-gradient(to bottom, #818594 1px, transparent 1px)' + (floor ? ', url(' + floor.src + ')' : ''),
     }}>
       {wall && <span className="scene-furniture-wall" style={{ backgroundImage: 'url(' + wall.src + ')' }}/>}
@@ -73,7 +75,7 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
           onClick={() => selectItem(placed.id)}
           onPointerDown={event => { if (event.button !== 0) return; selectItem(placed.id); start.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }; event.currentTarget.setPointerCapture(event.pointerId); }}
           onPointerUp={event => drop(event, placed.id)} onPointerCancel={() => { start.current = null; }}
-          style={{ left: 100 * placed.x / defaultRoomSize.w + '%', top: 100 * placed.y / layout.h + '%', width: 100 * placed.w / defaultRoomSize.w + '%', height: 100 * placed.h / layout.h + '%' }}>
+          style={{ left: 100 * placed.x / size.w + '%', top: 100 * placed.y / layout.h + '%', width: 100 * placed.w / size.w + '%', height: 100 * placed.h / layout.h + '%' }}>
           {asset && <img alt="" draggable={false} src={asset.src({})} style={{ transform: placed.flipped ? 'scaleX(-1)' : undefined }}/>}
           <span>{object.name || '物件'}</span>
         </button>;

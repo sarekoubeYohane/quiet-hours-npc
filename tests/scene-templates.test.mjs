@@ -222,3 +222,18 @@ test('authors can save optional room art and object cells; invalid placements id
   assert.equal(invalid.status, 400);
   assert.match((await invalid.json()).error, /木書桌.*超出/);
 });
+
+test('a custom room size and origin survive saving, and overlapping named rooms are rejected', async () => {
+  const draft = { id: crypto.randomUUID(), version: 0, name: '格局', note: '', rooms: [{id:'a',name:'書房'}, {id:'b',name:'浴室'}],
+    connections: [], objects: [], presentation: { rooms: {
+      a: { origin:{x:0,y:0}, size:{w:8,h:4} }, b: { origin:{x:8,y:1}, size:{w:4,h:4} },
+    } } };
+  assert.equal((await send('POST', draft)).status, 201);
+  const current = (await (await send('GET')).json()).templates.find(t => t.id === draft.id);
+  assert.deepEqual(current.presentation, draft.presentation);
+  draft.presentation.rooms.b.origin.x = 7;
+  const invalid = await send('POST', { ...draft, version: 1 });
+  assert.equal(invalid.status, 400);
+  const {error} = await invalid.json();
+  for (const name of ['書房','浴室','重疊']) assert.ok(error.includes(name));
+});
