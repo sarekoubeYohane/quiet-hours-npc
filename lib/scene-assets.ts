@@ -73,15 +73,22 @@ export function placePresentation(world: Pick<World, 'configuration' | 'objects'
   const byId = new Map(world.objects?.map(object => [object.id, object]));
   function artwork(id: string) {
     if (items.has(id)) return items.get(id);
-    // A separated portion keeps the source picture, but never reserves its source cell.
+    // 分割物沿用來源圖，位置仍由自己的房間決定。
+    let object = byId.get(id);
     const seen = new Set<string>();
-    let child = byId.get(id);
-    while (child?.formation?.operation === 'separate' && !seen.has(child.id)) {
-      seen.add(child.id);
-      const parent = items.get(child.source);
-      if (parent) return { art: parent.art, flipped: parent.flipped };
-      child = byId.get(child.source);
+    while (object?.formation?.operation === 'separate') {
+      if (seen.has(object.id)) return;
+      seen.add(object.id);
+      const authored = items.get(object.source);
+      if (authored) return { art: authored.art, flipped: authored.flipped };
+      const parent = byId.get(object.source);
+      if (!parent) break;
+      object = parent;
     }
+    // 只為世界中形成的物件查種類。舊範本與開局追加的家具皆可保留通用圖。
+    if (!object?.formation) return;
+    const art = entry<string>(manifest.byKind, object.kind);
+    if (art && Object.hasOwn(manifest.objects, art)) return { art };
   }
   return { room: id => rooms.get(id), object: artwork };
 }
