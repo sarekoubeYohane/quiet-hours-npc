@@ -51,6 +51,7 @@ async function mountScene() {
         picker.dispatchEvent(new window.Event('change',{bubbles:true}));
       });
     },
+    list:()=>React.act(async()=>[...document.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button=>button.textContent==='清單').click()),
     close:async()=>{
       await React.act(async()=>root.unmount());
       await window.happyDOM.close();
@@ -144,6 +145,9 @@ test('historical city compatibility: a saved journey occupies world time, surviv
     await ui.render(finished.world);
     scene=document.querySelector('[aria-label="目前觀看場所"]');
     assert.match(scene.textContent,/客廳.*雨槐/);
+    // 俯視圖還沒有畫物件（#439），物件與狀態在清單檢視。
+    await ui.list();
+    scene=document.querySelector('[aria-label="目前觀看場所"]');
     assert.match(scene.textContent,/台燈.*關閉/);
     assert.equal(document.querySelector('[aria-label="移動途中"]'),null);
     assert.equal(finished.world.objects.find(object=>object.id===phone.id).region,arrived.region);
