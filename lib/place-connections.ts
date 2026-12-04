@@ -49,7 +49,6 @@ function bounds(rooms: Rect[]) {
 export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[], origins?: ReadonlyMap<string, Cell>): RoomLayout[] {
   if (!rooms.length) return [];
   if (origins?.size) {
-    const automatic = arrangeRooms(rooms, links);
     const placed: RoomLayout[] = [];
     const remaining = new Set(rooms.map(room => room.id));
     function reserve(room: RoomLayout) {
@@ -62,7 +61,6 @@ export function arrangeRooms(rooms: RoomLayout[], links: RoomLink[], origins?: R
       const origin = origins.get(room.id);
       if (origin) reserve({ ...room, ...origin });
     }
-    for (const room of automatic) if (remaining.has(room.id)) reserve(room);
     const pending = rooms.filter(room => remaining.has(room.id));
     const adjusted = fillGaps(placed, pending, links, true);
     return rooms.map(room => adjusted.get(room.id)!);
