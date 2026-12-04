@@ -8,6 +8,7 @@
 | --- | --- |
 | 檔案在哪、模組怎麼分工 | [ARCHITECTURE.md](../ARCHITECTURE.md) |
 | 怎麼跑測試、怎麼加測試 | [testing.md](testing.md) |
+| 俯視場景素材的暫定規格、prompt 與核對清單（現行工作文件） | [場景素材工作規格](design/scene-asset-guide.md) |
 | 正式用語 | [GLOSSARY.md](../GLOSSARY.md) |
 | 已接受的設計決策 | [adr/](adr/) |
 | 工程流程與 issue 操作 | [agents/](agents/)、根目錄 `AGENTS.md` |
