@@ -51,6 +51,47 @@ const cafeCity = ({ cards, scenes }) => {
  };
 };
 
+test('用街角咖啡館範例開始只預填可編輯的草稿；確認後才建立獨立世界', async () => {
+ const f = await fixture();
+ try {
+  const start = async () => {
+   const result = await f.apiRequest('/api/opening-drafts', { id: crypto.randomUUID(), version: 0, example: 'corner-cafe' });
+   assert.equal(result.status, 200, JSON.stringify(result.body));
+   assert.deepEqual(result.body.preview.issues, []);
+   return result.body.draft;
+  };
+  const first = await start(), city = first.body.city;
+  assert.deepEqual(city.places.map(p => p.name), ['Kris 的住處', 'Vera 的房間', '街角咖啡館']);
+  assert.equal(city.characters.length, 4);
+  assert.equal((await f.apiRequest('/api/saves')).body.saves.length, 0);
+  const cardName = ref => first.sources.cards.find(card => card.id === ref.templateId).fields.name;
+  const placeName = id => city.places.find(place => place.id === id)?.name;
+  assert.deepEqual(city.characters.map(actor => [cardName(actor), placeName(actor.placeId), actor.roomId, placeName(actor.homeId), actor.workplaceIds?.map(placeName)]), [
+   ['Cass','Kris 的住處','main','Kris 的住處',undefined], ['Vera','Vera 的房間','main','Vera 的房間',undefined],
+   ['Kris','Kris 的住處','main','Kris 的住處',undefined], ['店主','街角咖啡館','front',undefined,['街角咖啡館']],
+  ]);
+  const cass = city.characters.find(actor => cardName(actor) === 'Cass'), cafe = city.places.find(place => place.name === '街角咖啡館');
+  Object.assign(cass, { placeId: cafe.id, roomId: 'front' });
+  const edited = await f.apiRequest('/api/opening-drafts', { id: first.id, version: first.version, body: first.body });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const confirm = async draft => {
+   const saved = await f.apiRequest('/api/saves', { id: crypto.randomUUID(), draftId: draft.id, draftVersion: draft.version });
+   assert.equal(saved.status, 201, JSON.stringify(saved.body));
+   return saved.body.save.id;
+  };
+  const one = await confirm(edited.body.draft);
+  const describeCass = async id => {
+   const { world } = (await f.worldRequest(undefined, id)).body;
+   return [world.turn, world.configuration.locations.find(place => place.id === world.characters.find(actor => actor.name === 'Cass').location)?.name];
+  };
+  assert.deepEqual(await describeCass(one), [0, '街角咖啡館']);
+  const two = await confirm(await start());
+  assert.notEqual(one, two);
+  assert.deepEqual(await describeCass(two), [0, 'Kris 的住處']);
+  assert.deepEqual(await describeCass(one), [0, '街角咖啡館']);
+ } finally { f.db.close(); }
+});
+
 test('範例可在開局中單獨選用，並能與自己的人物卡與場景混用', async () => {
  const f = await fixture(), oldFetch = globalThis.fetch;
  try {

@@ -376,7 +376,7 @@ migration 編號是 0000–0008、0013–0020，沒有 0009–0012。`drizzle/me
 | 路徑 | 頂層元件 | 主要子元件 |
 | --- | --- | --- |
 | `/` | 登入卡或 `SavePicker` | `SaveNavigation`、`SaveActions` |
-| `/new` | `OpeningWizard` | `opening-configuration-controls`、`OpeningArrangementPanel`、`city-access-editor` |
+| `/new` | `OpeningWizard`；存檔頁的「用範例開始」以 `example=corner-cafe` 開啟。`cornerCafeOpening` 在一般開局草稿內預填現行版本的四人三地與住處、工作、起點，核對後才建立存檔（#318） | `opening-configuration-controls`、`OpeningArrangementPanel`、`city-access-editor` |
 | `/character-templates` | `CharacterDraftEditor`、`CharacterTemplateEditor`、`ExampleCharacterCards` | `CharacterFormationControls`、`ModelSettingsPanel`；範例人物卡唯讀，沒有修改或刪除操作 |
 | `/scene-templates` | `SceneTemplateEditor` | |
 | `/observe?save=&view=` | `WorldApp` | 見下 |
