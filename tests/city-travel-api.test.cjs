@@ -70,7 +70,7 @@ test('historical city compatibility: a saved journey occupies world time, surviv
   const traveler=await create('雨槐');
   const witness=await create('枕溪');
   const selected=['origin','destination','blocked'].map((id,index)=>({
-    id,templateId:'default-residence',version:1,name:['起步屋','抵達屋','隔絕屋'][index],
+    id,templateId:'default-residence',version:2,entryRule:'public',name:['起步屋','抵達屋','隔絕屋'][index],
   }));
   const city={
     places:selected,

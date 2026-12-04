@@ -57,7 +57,7 @@ test('範例人物在人物檔案與地圖顯示原本的角色圖', async () =>
    await React.act(async () => { picker.value = option.value; picker.dispatchEvent(new window.Event('change', { bubbles: true })); });
    for (const button of document.querySelectorAll('[aria-label="目前觀看場所"] button')) {
     const name = button.querySelector('strong')?.textContent, image = button.querySelector('[data-asset-use="pixel"] img');
-    if (name) shown.set(name, image?.getAttribute('src'));
+    if (Object.hasOwn(artwork, name)) shown.set(name, image?.getAttribute('src'));
    }
   }
   assert.deepEqual(Object.fromEntries(shown), Object.fromEntries(Object.entries(artwork).map(([name, key]) => [name, `/characters/${key}/idle.png`])));

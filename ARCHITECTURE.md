@@ -66,7 +66,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 建立新世界 | `lib/city-creation.ts` 的 `prepareCity`、`lib/opening-drafts.ts` 的 `confirmOpening` |
 | 人物卡與數值形成 | `lib/character-formation.ts`、`lib/character-cards.ts` |
 | 內建範例（範例人物卡、範例場景） | `lib/example-content.ts`；經 `listCharacterCards` 與 `sharedSceneTemplates` 出現在人物庫、場景庫與開局 |
-| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，目前只有公寓套房（#444）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（保存驗證與物件原則，含尚未補齊範本的例外清單） |
+| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，包括公寓套房、家庭住宅、便利商店、餐館、辦公室與公園（#444–#447）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（所有十個內建範本的保存驗證與物件原則） |
 | 存檔的另存與刪除 | `lib/save-management.ts`；存檔身分與綁定在 `lib/world-saves.ts` |
 | 預算、用量、費用 | `lib/player-account-budget.ts`（帳號帳本）、`lib/usage-recovery.ts`、`lib/costs.ts` |
 | 模型 Key 與模型設定 | `lib/model-keys.ts`、`lib/model-settings-store.ts` |
@@ -252,12 +252,12 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `character-generation.ts` | 用模型補空白欄位 |
 | `character-formation.ts` | 草稿轉數值：判讀加成、擲骰 |
 | `character-cards.ts` | 完成人物卡型別（v2 五屬性）與配點驗證；`shared: true` 表示內建範例卡 |
-| `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個場景範本；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
+| `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個第 2 版場景範本（分別有 5、6、9 件陳設；住處限住戶、咖啡館公開且儲藏室限員工）；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
 | `character-card-world.ts` | 把人物卡套到世界的 `Character` |
 | `character-attributes.ts` | 舊制四屬性（v1，1 到 5 級） |
 | `character-assets.ts` | 角色素材路徑，來源是 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId)` 先用世界角色 ID 查，再用人物卡 ID（`profileSource.id`）查，範例卡再經 `exampleCardAssetKeys` 對回 `cass`／`vera`／`kris`／`owner`；`PixelSprite` 與人物檔案都走這裡，都沒有就顯示人物顏色與名字首字 |
-| `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates` 共五個：住宅、`built-in-scenes.ts` 的公寓套房、`example-content.ts` 的三個範例場景） |
-| `built-in-scenes.ts` | #443 新增的內建場景範本，純資料：房間、連接、陳設與進入限制預設。目前只有公寓套房（`apartment-studio`，兩間房、九件陳設、建築限本場所住戶）。物件代號是穩定的，素材依代號對應（#451） |
+| `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates` 共十個：住宅第 2 版、`built-in-scenes.ts` 的六個場所類型、`example-content.ts` 的三個範例場景） |
+| `built-in-scenes.ts` | #443 新增的內建場景範本，純資料：房間、連接、陳設與進入限制預設。公寓套房（`apartment-studio`，兩間房、九件陳設）、家庭住宅（`family-home`，五間房、十八件陳設）皆限本場所住戶。便利商店（`convenience-store`）與餐館（`restaurant`）對外開放，倉庫與廚房限該場所員工。辦公室（`office`）整棟限員工，公園（`park`）的草地與長椅區公開，以開啟的步道相連。物件代號是穩定的，素材依代號對應（#451） |
 | `city-draft.ts` | 開局配置的純型別（`CityDraft`、`CityPreview`）與上限 |
 | `city-creation.ts` | `prepareCity`：把開局配置與來源轉成預覽與世界 |
 | `city-finalization.ts` | 疊在場景範本上的額外房間、物件、連接與步行時間 |
@@ -379,7 +379,7 @@ migration 編號是 0000–0008、0013–0020，沒有 0009–0012。`drizzle/me
 | 路徑 | 頂層元件 | 主要子元件 |
 | --- | --- | --- |
 | `/` | 登入卡或 `SavePicker` | `SaveNavigation`、`SaveActions` |
-| `/new` | `OpeningWizard` | `opening-configuration-controls`、`OpeningArrangementPanel`、`city-access-editor` |
+| `/new` | `OpeningWizard`；存檔頁的「用範例開始」以 `example=corner-cafe` 開啟。`cornerCafeOpening` 在一般開局草稿內預填現行版本的四人三地與住處、工作、起點，核對後才建立存檔（#318） | `opening-configuration-controls`、`OpeningArrangementPanel`、`city-access-editor` |
 | `/character-templates` | `CharacterDraftEditor`、`CharacterTemplateEditor`、`ExampleCharacterCards` | `CharacterFormationControls`、`ModelSettingsPanel`；範例人物卡唯讀，沒有修改或刪除操作 |
 | `/scene-templates` | `SceneTemplateEditor` | |
 | `/observe?save=&view=` | `WorldApp` | 見下 |
