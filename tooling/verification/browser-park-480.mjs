@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { startApp } from './real-route-runtime.mjs';
 import { launchBrowser } from './browser-runtime.mjs';
 
@@ -52,8 +53,15 @@ try {
     assert.deepEqual(await room.evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el, '::before').content]), ['0px', 'none']);
   }
   const id = new URL(observe.url()).searchParams.get('save');
-  const readWorld = async () => (await (await context.request.get(app.url + '/api/world?save=' + id)).json()).world;
-  const before = await readWorld();
+  function storedWorld() {
+    const db = new DatabaseSync(app.sqlitePath, { readOnly: true });
+    try {
+      const row = db.prepare('SELECT w.version,w.state FROM worlds w JOIN world_saves s ON w.owner=s.storage_owner WHERE s.owner=? AND s.id=?').get(owner, id);
+      assert.ok(row);
+      return row;
+    } finally { db.close(); }
+  }
+  const before = storedWorld();
   await outside.uncheck();
   await editor.getByLabel('矮牆圖').selectOption('wall-plaster');
   await saveTemplate();
@@ -62,7 +70,7 @@ try {
   const lawn = observe.locator('[data-room-id$=":room:lawn"]');
   assert.equal(await lawn.getAttribute('data-wall-art'), 'wall-plaster');
   assert.equal(await lawn.evaluate(el => getComputedStyle(el).borderLeftWidth), '4px');
-  assert.deepEqual(await readWorld(), before);
+  assert.deepEqual(storedWorld(), before);
   assert.equal(app.modelRequests.length, 0);
   console.log('公園兩個戶外分區無矮牆，步道可見。草地改回室內後同一存檔顯示牆與門，世界內容相同。');
 } finally {
