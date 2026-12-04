@@ -21,14 +21,24 @@ modules.push({type:'ESModule',path:'pursuit-fixture.js',contents:(await readFile
 // Load the same top-level runtime library modules as the application. Keeping a
 // second hand-written import graph here lets a real runtime dependency go missing.
 const libraryModules = (await readdir('lib')).filter(name => name.endsWith('.ts')).sort().map(name => name.slice(0, -3));
+const jsonImports = new Set();
 const routes = { 'world-api': 'app/api/world/route.ts', 'model-settings-api': 'app/api/model-settings/route.ts' };
 for (const name of [...libraryModules, ...Object.keys(routes)]) {
   const source = await readFile(routes[name] ?? `lib/${name}.ts`, 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext } }).outputText
     .replace(/import \{ headers \} from 'next\/headers';/, 'const headers = async () => globalThis.requestHeaders;')
     .replace(/(['"])(?:@\/lib\/|\.\/)([\w-]+)\1/g, "'./$2.js'")
+    .replace(/from ['"]@\/(public\/[^'"]+\.json)['"]/g, (_, file) => {
+      jsonImports.add(file);
+      return `from './${file}.js'`;
+    })
     .replace(/from ['"]zod['"]/g, "from './zod.js'");
   modules.push({ type: 'ESModule', path: name + '.js', contents: code });
+}
+// This Miniflare module list accepts ES modules. Give each imported JSON file its real default export.
+for (const file of jsonImports) {
+  const json = await readFile(file, 'utf8');
+  modules.push({ type: 'ESModule', path: file + '.js', contents: `export default JSON.parse(${JSON.stringify(json)});` });
 }
 
 test('model settings list provider models and the world API encrypts keys and restores backups in real Workers/D1', async () => {
