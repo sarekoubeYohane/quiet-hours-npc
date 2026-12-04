@@ -9,6 +9,8 @@ const expected = [
  { 範本: '家庭住宅', 房間數: 5, 件數: 18 },
  { 範本: '便利商店', 房間數: 2, 件數: 10 },
  { 範本: '餐館', 房間數: 2, 件數: 9 },
+ { 範本: '辦公室', 房間數: 3, 件數: 13 },
+ { 範本: '公園', 房間數: 2, 件數: 8 },
 ];
 
 for (const row of expected) test(`用「${row.範本}」開局，讀回 ${row.房間數} 個房間與 ${row.件數} 件陳設`, async () => {
@@ -161,6 +163,22 @@ for (const [name, front, back, door] of [['便利商店', '賣場', '倉庫', '�
   assert.deepEqual(f.mayEnter(world, 'Kris', place), [true, true, true]);
   assert.deepEqual(place.doors.map(item => [item.name, item.state]), [[door, 'open']]);
   if (name === '餐館') assert.deepEqual(place.objects.find(object => object.label === '爐台')?.state, { 爐火: '關閉' });
+ } finally { f.close(); }
+});
+
+for (const name of ['辦公室', '公園']) test(name + '的建築許可、分區、開關和連接', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const { world, place } = await visitWorkplace(f, name);
+  assert.ok(f.mayEnter(world, 'Kris', place).every(Boolean));
+  assert.ok(f.mayEnter(world, 'Cass', place).every(allowed => allowed === (name === '公園')));
+  assert.equal(new Set(place.objects.map(object => object.label)).size, place.objects.length);
+  const rooms = Object.fromEntries(place.rooms.map(room => [room.id, room.name]));
+  const links = place.doors.map(door => [door.name, door.state, ...door.regions.map(id => rooms[id]).sort()]);
+  const expected = name === '公園' ? [['步道', '草地', '長椅區']] : [['會議室門', '辦公區', '會議室'], ['茶水間門', '辦公區', '茶水間']];
+  assert.deepEqual(links.sort(), expected.map(([door, ...names]) => [door, 'open', ...names.sort()]).sort());
+  const switched = place.objects.filter(object => Object.keys(object.state).length);
+  assert.deepEqual(switched.map(object => [object.label, object.state]), [[name === '公園' ? '路燈' : '投影機', { 電源: '關閉' }]]);
  } finally { f.close(); }
 });
 

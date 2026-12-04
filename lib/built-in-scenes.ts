@@ -110,4 +110,53 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
     { id: 'fridge', name: '冰箱', roomId: 'kitchen', state: {} },
     { id: 'prep-counter', name: '備料檯', roomId: 'kitchen', state: {} },
   ],
+}, {
+  id: 'office', version: 1, shared: true, name: '辦公室',
+  note: '辦公區連著會議室與茶水間，供員工工作。',
+  access: { building: 'workers', rooms: {} },
+  rooms: [
+    { id: 'work-area', name: '辦公區' },
+    { id: 'meeting-room', name: '會議室' },
+    { id: 'break-room', name: '茶水間' },
+  ],
+  connections: [
+    { id: 'meeting-door', name: '會議室門', rooms: ['work-area', 'meeting-room'], state: 'open' },
+    { id: 'break-room-door', name: '茶水間門', rooms: ['work-area', 'break-room'], state: 'open' },
+  ],
+  objects: [
+    { id: 'window-desk', name: '靠窗辦公桌', roomId: 'work-area', state: {} },
+    { id: 'aisle-desk', name: '靠走道辦公桌', roomId: 'work-area', state: {} },
+    { id: 'copier', name: '影印機', roomId: 'work-area', state: {} },
+    { id: 'filing-cabinet', name: '檔案櫃', roomId: 'work-area', state: {} },
+    { id: 'work-whiteboard', name: '辦公區白板', roomId: 'work-area', state: {} },
+    { id: 'meeting-table', name: '會議桌', roomId: 'meeting-room', state: {} },
+    { id: 'projector', name: '投影機', roomId: 'meeting-room', state: { 電源: '關閉' } },
+    { id: 'meeting-whiteboard', name: '會議室白板', roomId: 'meeting-room', state: {} },
+    { id: 'water-dispenser', name: '飲水機', roomId: 'break-room', state: {} },
+    { id: 'coffee-machine', name: '咖啡機', roomId: 'break-room', state: {} },
+    { id: 'microwave', name: '微波爐', roomId: 'break-room', state: {} },
+    { id: 'mini-fridge', name: '小冰箱', roomId: 'break-room', state: {} },
+    { id: 'sink', name: '水槽', roomId: 'break-room', state: {} },
+  ],
+}, {
+  id: 'park', version: 1, shared: true, name: '公園',
+  note: '草地與長椅區之間有步道可走。',
+  access: { building: 'public', rooms: {} },
+  rooms: [
+    { id: 'lawn', name: '草地' },
+    { id: 'benches', name: '長椅區' },
+  ],
+  connections: [
+    { id: 'footpath', name: '步道', rooms: ['lawn', 'benches'], state: 'open' },
+  ],
+  objects: [
+    { id: 'tree', name: '大樹', roomId: 'lawn', state: {} },
+    { id: 'picnic-table', name: '野餐桌', roomId: 'lawn', state: {} },
+    { id: 'drinking-fountain', name: '飲水機', roomId: 'lawn', state: {} },
+    { id: 'waste-bin', name: '垃圾桶', roomId: 'lawn', state: {} },
+    { id: 'path-bench', name: '步道旁長椅', roomId: 'benches', state: {} },
+    { id: 'shaded-bench', name: '樹蔭下長椅', roomId: 'benches', state: {} },
+    { id: 'streetlight', name: '路燈', roomId: 'benches', state: { 電源: '關閉' } },
+    { id: 'noticeboard', name: '公告欄', roomId: 'benches', state: {} },
+  ],
 }];
