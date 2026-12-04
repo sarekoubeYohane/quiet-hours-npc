@@ -19,16 +19,21 @@ try {
   await editor.getByLabel('場所名稱', { exact: true }).fill('河岸公園');
   await editor.getByText('房間材質與家具擺設（選填）', { exact: true }).click();
   const outside = editor.getByRole('checkbox', { name: '戶外分區（無矮牆）' });
-  for (const area of ['長椅區', '草地']) {
-    await editor.getByLabel('擺設房間').selectOption({ label: area });
-    assert.equal(await outside.isChecked(), true);
-  }
+  assert.equal(await outside.isChecked(), true);
   async function saveTemplate() {
     const response = editor.waitForResponse(r => r.url().includes('/api/scene-templates') && r.request().method() === 'POST');
     await button(editor, '保存場景範本').click();
     assert.ok((await response).ok());
   }
   await saveTemplate();
+
+  await editor.reload();
+  await button(editor, '河岸公園').click();
+  await editor.getByText('房間材質與家具擺設（選填）', { exact: true }).click();
+  for (const area of ['長椅區', '草地']) {
+    await editor.getByLabel('擺設房間').selectOption({ label: area });
+    assert.equal(await outside.isChecked(), true);
+  }
 
   const observe = await context.newPage();
   await observe.goto(app.url + '/new?owner=' + owner);
@@ -52,6 +57,9 @@ try {
   for (const room of await rooms.all()) {
     assert.deepEqual(await room.evaluate(el => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el, '::before').content]), ['0px', 'none']);
   }
+  await button(observe, '清單').click();
+  await observe.getByText('步道：開啟', { exact: true }).waitFor();
+  await button(observe, '俯視圖').click();
   const id = new URL(observe.url()).searchParams.get('save');
   function storedWorld() {
     const db = new DatabaseSync(app.sqlitePath, { readOnly: true });
