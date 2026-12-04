@@ -3,6 +3,7 @@ import {useLayoutEffect, useRef, useState} from 'react';
 import type {CharacterCard} from '@/lib/character-cards';
 import type {CityDraft, CitySpace, FinalizedConnection, FinalizedObject} from '@/lib/city-draft';
 import type {SceneTemplate} from '@/lib/scene-templates';
+import {entryRules, entryRuleLabels, type EntryRule} from '@/lib/entry-rules';
 
 const doorStates = {open:'開啟', closed:'關閉', blocked:'阻塞'};
 
@@ -46,6 +47,13 @@ export function OpeningRoomEditor({city, cards, scenes, update, onNavigate, init
       spaces:saved ? spaces.map(value => value === saved ? next : value) : [...spaces, next]
     }});
   }
+  // 只改這次開局的這個場所；範本另設的個別房間限制不受影響。
+  const setEntryRule = (rule:EntryRule | '') => update({...city, places:city.places.map(value => {
+    if (value.id !== place.id) return value;
+    const {entryRule:_previous, ...rest} = value;
+    void _previous;
+    return rule ? {...rest, entryRule:rule} : rest;
+  })});
   const addRoom = () => {
     const id = 'room-' + crypto.randomUUID().slice(0, 8);
     pendingFocus.current = 'room:'+id;
@@ -87,6 +95,10 @@ export function OpeningRoomEditor({city, cards, scenes, update, onNavigate, init
     <div className="opening-actions">
       <label>編輯場所<select aria-label="編輯場所" value={place.id} onChange={event => switchTo(event.target.value, '')}>
         {city.places.map((value, index) => <option key={value.id} value={value.id}>{value.name}{city.places.some(other => other.id !== value.id && other.name === value.name) ? '（場所 '+(index+1)+'）' : ''}</option>)}
+      </select></label>
+      <label>進入限制<select aria-label={place.name+'的進入限制'} value={place.entryRule ?? ''} onChange={event => setEntryRule(event.target.value as EntryRule | '')}>
+        <option value="">沿用範本（{entryRuleLabels[source?.access?.building ?? 'public']}）</option>
+        {entryRules.map(rule => <option key={rule} value={rule}>{entryRuleLabels[rule]}</option>)}
       </select></label>
       <button onClick={addRoom}>在 {place.name} 新增房間</button>
     </div>

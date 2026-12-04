@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { builtInSceneFixture } from './support/built-in-scene-fixture.mjs';
+
+// 用內建範本開局再讀回的對照表（#443）。每張內建場景的票各自加列。
+const expected = [
+ { 範本: '公寓套房', 房間數: 2, 件數: 9 },
+];
+
+for (const row of expected) test(`用「${row.範本}」開局，讀回 ${row.房間數} 個房間與 ${row.件數} 件陳設`, async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const { place, scene } = await f.openWith(row.範本);
+  assert.equal(place.rooms.length, row.房間數);
+  assert.equal(place.objects.length, row.件數);
+  assert.deepEqual(place.objects.map(object => object.label).sort(), scene.objects.map(object => object.name).sort());
+  for (const object of place.objects) assert.equal(object.kind, 'furnishing', object.label + ' 應是陳設');
+ } finally { f.close(); }
+});
+
+test('公寓套房：房間與浴室的陳設、浴室門開著、檯燈電源關閉，其餘物件沒有狀態', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const { place } = await f.openWith('公寓套房', '河岸套房');
+  const labelsIn = roomName => { const room = place.rooms.find(item => item.name === roomName); assert.ok(room, roomName); return place.objects.filter(object => object.region === room.id).map(object => object.label).sort(); };
+  assert.deepEqual(labelsIn('房間'), ['單人床', '書桌', '椅子', '衣櫃', '小冰箱', '檯燈'].sort());
+  assert.deepEqual(labelsIn('浴室'), ['馬桶', '洗手台', '淋浴間'].sort());
+  assert.deepEqual(place.doors.map(door => [door.name, door.state]), [['浴室門', 'open']]);
+  for (const object of place.objects) assert.deepEqual(object.state, object.label === '檯燈' ? { 電源: '關閉' } : {}, object.label);
+ } finally { f.close(); }
+});
+
+test('場景庫與開局都選得到公寓套房', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const scene = await f.builtIn('公寓套房');
+  assert.equal(scene.shared, true);
+  // 開局草稿接受這個內建範本作為場所來源，預覽沒有待處理事項。
+  const card = await f.exampleCard('Cass');
+  const { operationScope } = (await f.apiRequest('/api/opening-drafts')).body;
+  const saved = await f.apiRequest('/api/opening-drafts', { id: crypto.randomUUID(), version: 0, operationScope, body: { name: '套房', step: 4, description: '', city: {
+   places: [{ id: 'site', templateId: scene.id, version: scene.version, name: '套房' }],
+   characters: [{ templateId: card.id, version: card.version, placeId: 'site', roomId: scene.rooms[0].id }],
+  } } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(saved.body.preview.issues, []);
+  assert.equal(saved.body.preview.places[0].templateName, '公寓套房');
+ } finally { f.close(); }
+});
+
+test('同一個內建範本可以在一座城市用多次，每次是獨立的場所', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const scene = await f.builtIn('公寓套房'), card = await f.exampleCard('Kris');
+  const world = await f.open({
+   places: ['東棟套房', '西棟套房'].map((name, index) => ({ id: 'flat-' + index, templateId: scene.id, version: scene.version, name })),
+   characters: [{ templateId: card.id, version: card.version, placeId: 'flat-0', roomId: scene.rooms[0].id, homeId: 'flat-0' }],
+  });
+  const east = f.placeIn(world, '東棟套房'), west = f.placeIn(world, '西棟套房');
+  for (const place of [east, west]) {
+   assert.equal(place.rooms.length, 2); assert.equal(place.objects.length, 9); assert.equal(place.doors.length, 1);
+  }
+  const ids = place => [...place.rooms, ...place.objects, ...place.doors].map(item => item.id);
+  assert.equal(new Set([...ids(east), ...ids(west)]).size, ids(east).length + ids(west).length, '兩個場所的房間、物件與門互不相同');
+  assert.notEqual(east.location.id, west.location.id);
+ } finally { f.close(); }
+});
+
+async function apartmentCity(f, place = {}) {
+ const scene = await f.builtIn('公寓套房'), cafe = await f.builtIn('街角咖啡館');
+ const [lin, mei] = await f.formCards(['小林', '阿美']);
+ return {
+  places: [{ id: 'flat', templateId: scene.id, version: scene.version, name: '小林的套房', ...place }, { id: 'cafe', templateId: cafe.id, version: cafe.version, name: '巷口咖啡館' }],
+  characters: [
+   { templateId: lin.id, version: lin.version, placeId: 'flat', roomId: scene.rooms[0].id, homeId: 'flat' },
+   { templateId: mei.id, version: mei.version, placeId: 'cafe', roomId: cafe.rooms[0].id },
+  ],
+ };
+}
+
+test('公寓套房預設只有住戶進得去：住戶可以進入，非住戶沒有進入許可', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const world = await f.open(await apartmentCity(f));
+  const flat = f.placeIn(world, '小林的套房');
+  assert.deepEqual(f.mayEnter(world, '小林', flat), [true, true, true], '住戶可以進入整棟、房間與浴室');
+  assert.deepEqual(f.mayEnter(world, '阿美', flat), [false, false, false], '非住戶沒有進入許可');
+ } finally { f.close(); }
+});
+
+test('開局時把場所的進入限制改為公開，城市裡每位人物都可以進入', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const world = await f.open(await apartmentCity(f, { entryRule: 'public' }));
+  const flat = f.placeIn(world, '小林的套房');
+  for (const name of ['小林', '阿美']) assert.deepEqual(f.mayEnter(world, name, flat), [true, true, true], name);
+ } finally { f.close(); }
+});
+
+test('開局時填了不存在的進入限制會被拒絕並說明原因', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const city = await apartmentCity(f, { entryRule: 'everyone' });
+  const { operationScope } = (await f.apiRequest('/api/opening-drafts')).body;
+  const saved = await f.apiRequest('/api/opening-drafts', { id: crypto.randomUUID(), version: 0, operationScope, body: { name: '套房', step: 4, description: '', city } });
+  assert.equal(saved.status, 400, JSON.stringify(saved.body));
+  assert.match(saved.body.error, /進入限制/);
+ } finally { f.close(); }
+});
+
+test('使用者自建的場景範本不受影響：內容與版本和之前相同', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  // 之前就存在資料庫裡的自建範本（沒有進入限制欄位的舊內容）。
+  const old = { name: '我的工作室', note: '靠窗', rooms: [{ id: 'desk', name: '工作桌' }], connections: [], objects: [{ id: 'stool', name: '高腳椅', roomId: 'desk', state: {} }] };
+  const oldId = crypto.randomUUID();
+  f.db.prepare('INSERT INTO scene_templates (owner, id, version, body) VALUES (?, ?, ?, ?)').run(f.context.owner, oldId, 3, JSON.stringify(old));
+  // 現在新存的自建範本，名稱與內建範本相同也不會被混淆。
+  const mine = { name: '公寓套房', note: '', rooms: [{ id: 'only', name: '客房' }], connections: [], objects: [] };
+  const created = await f.post(f.routes.scenes, { id: crypto.randomUUID(), version: 0, ...mine }, '/api/scene-templates');
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const own = (await f.library()).scenes.filter(scene => !scene.shared);
+  assert.deepEqual(own.find(scene => scene.id === oldId), { ...old, id: oldId, version: 3, shared: false });
+  assert.deepEqual(own.find(scene => scene.id === created.body.template.id), { ...mine, id: created.body.template.id, version: 1, shared: false });
+  assert.equal(own.length, 2);
+  assert.equal(f.db.prepare('SELECT body FROM scene_templates WHERE id = ?').get(oldId).body, JSON.stringify(old));
+ } finally { f.close(); }
+});

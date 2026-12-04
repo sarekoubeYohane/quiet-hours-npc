@@ -12,3 +12,11 @@ export type EntryPreview = {
 };
 
 export const maxEntryGrants = 96;
+
+/** 開局草稿的場所可以改掉範本給的建築進入限制預設（#444）；填了不認得的值時回這句。 */
+export const placeEntryRuleError = '場所的進入限制只能是' + entryRules.map(rule => entryRuleLabels[rule]).join('、') + '，請重新選擇。';
+export function unknownPlaceEntryRule(input: unknown) {
+  const places = (input as { body?: { city?: { places?: unknown } } } | null)?.body?.city?.places;
+  return Array.isArray(places) && places.some(place => !!place && typeof place === 'object' && 'entryRule' in place &&
+    !(entryRules as readonly unknown[]).includes((place as { entryRule: unknown }).entryRule));
+}
