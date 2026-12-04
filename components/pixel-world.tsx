@@ -6,11 +6,12 @@ import { MessageCircle, Pause, Smartphone } from 'lucide-react';
 import { type World, type WorldEvent, timeLabel } from '@/lib/world';
 import { worldDoors, worldLocations, worldRegions } from '@/lib/world-configuration';
 import PlaceScene from './place-scene';
+import type { CityMapPosition } from '@/lib/city-map-positions';
 import { PixelSprite } from './pixel-sprite';
 import { bubbleText, characterRegion, position, walkRoute, type Point } from '@/lib/pixel-scene';
 
-export default function PixelWorld({ world, selected, onSelect, onPlayingChange }: {
-  world: World; selected: string; onSelect: (id: string) => void; onPlayingChange: (playing: boolean) => void;
+export default function PixelWorld({ world, selected, onSelect, onPlayingChange, mapPositions }: {
+  world: World; selected: string; onSelect: (id: string) => void; onPlayingChange: (playing: boolean) => void; mapPositions?: CityMapPosition[];
 }) {
   const [points, setPoints] = useState<Record<string, Point>>(() => Object.fromEntries(world.characters.map(c => [c.id, position(c)])));
   const [active, setActive] = useState<WorldEvent | null>(null);
@@ -95,7 +96,7 @@ export default function PixelWorld({ world, selected, onSelect, onPlayingChange 
       })}
       <span className="map-playback">{playing ? <MessageCircle size={14}/> : <Pause size={14}/>} {playing ? `${actor?.name || ''} 的行動` : '點角色查看狀態'}</span>
     </div>}
-    {world.configuration ? <PlaceScene key={world.contextId} world={world} selected={selected} onSelect={onSelect}/> : <>
+    {world.configuration ? <PlaceScene key={world.contextId} world={world} selected={selected} onSelect={onSelect} mapPositions={mapPositions}/> : <>
       <div className="map-door-status">{doors.map(door => <span key={door.id}>{door.name}：{world.scene?.doors[door.id] === 'closed' ? '關閉' : '開啟'}（{door.regions.map(id => regions.find(region => region.id === id)?.name || id).join(' ↔ ')}）</span>)}<span>分區邊界為示意；角色位置與門狀態來自世界。</span></div>
       <div className="pixel-locations">{places.map(place => <div className="pixel-location" key={place.id}><h2>{place.name}</h2><div>{world.characters.filter(c => c.location === place.id).map(c => <button key={c.id} onClick={() => onSelect(c.id)} aria-pressed={selected === c.id} className={selected === c.id ? 'active' : ''}><span style={{background:c.color}}/><strong>{c.name}</strong><small>{regions.find(region => region.id === characterRegion(c))?.name || c.location} · {observedActivityStatus(world, c)}</small></button>)}{!world.characters.some(c => c.location === place.id) && <span className="empty-place">此刻沒有人</span>}</div></div>)}</div>
     </>}

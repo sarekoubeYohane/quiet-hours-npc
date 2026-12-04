@@ -5,7 +5,7 @@
 .city-map-scroll { max-height: 22rem; overflow: auto; }
 .city-map-diagram { position: relative; }
 .city-map-diagram svg { position: absolute; inset: 0; max-width: none; fill: #91b9c6; pointer-events: none; }
-.city-map-diagram path { fill: none; stroke: #73939f; stroke-width: 2; }
+.city-map-diagram polyline { fill: none; stroke: #73939f; stroke-width: 2; }
 .city-map-node, .city-map-road { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .city-map-node { padding: 3px; border: 1px solid #496071; border-radius: .35rem; background: #1b2b36; }
 .city-map-node[data-current="true"] { border: 2px solid #e3bd90; background: #3c332c; }
@@ -24,3 +24,8 @@ section:has(> .city-scene-layout) { container-type: inline-size; }
 @container (min-width: 650px) {
   .city-scene-layout:has(.city-map-panel) { grid-template-columns: minmax(15rem, 32%) minmax(0, 1fr); }
 }
+.opening-city-map { margin: .75rem 0; min-width: 0; }
+.opening-city-map > p { margin: .25rem .75rem; color: #becddd; font-size: .84rem; }
+.opening-city-map .city-map-diagram { background-image: linear-gradient(to right,#334154 1px,transparent 1px),linear-gradient(to bottom,#334154 1px,transparent 1px); }
+.opening-city-map button.city-map-node { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .25rem; cursor: grab; touch-action: none; user-select: none; }
+.opening-city-map button.city-map-node:active { cursor: grabbing; }
