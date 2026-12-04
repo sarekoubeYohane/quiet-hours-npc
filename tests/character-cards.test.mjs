@@ -110,8 +110,16 @@ test('pending formation rejects concurrent edits and a second operation, and pub
   assert.equal((await f.form({...input,operationId:Date.now()+':'+crypto.randomUUID()})).status,409);
   return Response.json({usage:{prompt_tokens:2,completion_tokens:2},choices:[{message:{content:JSON.stringify({bonuses:[{target:'strength',source:'concept',quote:'擅長搬重物',substantive:true},{target:'strength',source:'concept',quote:'擅長搬重物',substantive:true}]})}}]});};
  try{
-  await configure(f);const draft=(await f.saveDraft({id:crypto.randomUUID(),version:0,concept:'擅長搬重物',fields})).body.draft;input=await operation(f,draft);const formed=await f.form(input);assert.equal(formed.status,200);assert.equal(formed.body.draft.fields.name,'孟澄');assert.equal(formed.body.draft.formation.values.strength,14);assert.equal(calls,1);
-  const recovery=await f.readOperation(input.operationId);const publicData=JSON.stringify({formed:formed.body,drafts:(await f.readDrafts()).body,recovery});assert.ok(!publicData.includes('"bonuses"'));assert.ok(!publicData.includes('"rolls"'));assert.ok(!publicData.includes('"private"'));assert.ok(!publicData.includes('3d6'));assert.equal(recovery.decisionTrace.gap,'character-formation-private');
+  const draftId='12a3d6f0-3d6a-43d6-83d6-f00c0a003d6f';
+  await configure(f);const draft=(await f.saveDraft({id:draftId,version:0,concept:'擅長搬重物',fields})).body.draft;
+  input=await operation(f,draft);const formed=await f.form(input);assert.equal(formed.status,200);
+  assert.equal(formed.body.draft.id,draftId);assert.equal(formed.body.draft.fields.name,'孟澄');assert.equal(formed.body.draft.formation.values.strength,14);assert.equal(calls,1);
+  const recovery=await f.readOperation(input.operationId);
+  const publicData=JSON.stringify({formed:formed.body,drafts:(await f.readDrafts()).body,recovery});
+  assert.doesNotMatch(publicData,/"(?:bonuses|rolls|initialValues|private)"\s*:/);
+  // 人物卡每項擲一至三顆 d6。比對完整骰式，讓合法 UUID 可以含有相同的十六進位片段。
+  assert.doesNotMatch(publicData,/\b[1-3]\s*d\s*6\b/i);
+  assert.equal(recovery.decisionTrace.gap,'character-formation-private');
  }finally{globalThis.fetch=oldFetch;f.db.close();}
 });
 
