@@ -28,3 +28,20 @@
 .place-character small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .place-character:hover .pixel-sprite,.place-character.active .pixel-sprite{filter:drop-shadow(0 0 4px var(--character-color))}
 .place-character.active strong{background:#b49978;color:#14212f}
+
+/* 俯視圖上的物件（#439）。替代圖由 components/place-item.tsx 的 ItemArt 決定，這裡只管它的外觀與說明框。 */
+.place-item{position:absolute;padding:0;border:0;background:none;color:#e6edf6;cursor:pointer}
+.place-item-art{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);box-sizing:border-box;display:grid;place-items:center;width:28px;height:26px;
+  background:#a98250;border:3px solid #4d3920;border-top-color:#d2ab73;border-radius:3px;color:#22180b;font-size:.75rem;font-weight:700;line-height:1;box-shadow:2px 2px 0 #0006}
+.place-item:focus-visible{outline:2px solid #e7c58f;outline-offset:2px}
+.place-item:hover .place-item-art,.place-item[aria-expanded="true"] .place-item-art{border-color:#e7c58f}
+/* 說明框平常收起來但仍在按鈕文字裡；移上去、聚焦或點開時顯示。 */
+.place-item-tip{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.place-item:hover .place-item-tip,.place-item:focus-visible .place-item-tip,.place-item[aria-expanded="true"] .place-item-tip{left:50%;bottom:100%;width:auto;height:auto;overflow:visible;clip-path:none;
+  transform:translateX(-50%);padding:2px 6px;background:#101823f2;border:1px solid #44536b;border-radius:3px;font-size:.75rem;line-height:1.5}
+.place-item:hover,.place-item:focus-visible,.place-item[aria-expanded="true"]{z-index:1000!important}
+/* 被持有的物件：縮小後疊在持有者那一格的右側，不擋住點選人物。 */
+.place-held{position:absolute;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:2px;padding-bottom:6px;box-sizing:border-box;pointer-events:none}
+.place-held:hover,.place-held:focus-within,.place-held:has([aria-expanded="true"]){z-index:1000!important}
+.place-held .place-item{position:relative;flex:none;width:16px;height:16px;pointer-events:auto}
+.place-held .place-item-art{left:0;bottom:0;transform:none;width:16px;height:16px;border-width:2px;font-size:.6rem;box-shadow:1px 1px 0 #0006}
