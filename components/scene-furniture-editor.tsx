@@ -52,7 +52,7 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
     const y = Math.floor((event.clientY - rect.top) / rect.height * layout.h);
     setObject(id, { cell: { x, y } });
   }
-  const floor = floorArt(material.floor), wall = wallArt(material.wall);
+  const floor = floorArt(material.floor), wall = material.outdoor ? undefined : wallArt(material.wall);
   return <details className="scene-furniture-editor">
     <summary>房間材質與家具擺設（選填）</summary>
     <div className="scene-template-controls">
@@ -60,7 +60,8 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
         {rooms.map((room, i) => <option key={room.id} value={room.id}>{room.name || '房間 ' + (i + 1)}</option>)}
       </select></label>
       <ArtChoice label="地板圖" choices={artChoices.floors} value={material.floor} change={floor => setMaterial({ floor })}/>
-      <ArtChoice label="矮牆圖" choices={artChoices.walls} value={material.wall} change={wall => setMaterial({ wall })}/>
+      <label><input type="checkbox" checked={!!material.outdoor} onChange={event => setMaterial({ outdoor: event.target.checked || undefined })}/>戶外分區（無矮牆）</label>
+      {!material.outdoor && <ArtChoice label="矮牆圖" choices={artChoices.walls} value={material.wall} change={wall => setMaterial({ wall })}/>}
     </div>
     {layout.h > size.h && <p className="hint">家具超過選定尺寸。第 {size.h + 1} 列起由系統自動安置；可放大房間來手動擺放這些格子。</p>}
     <div ref={board} className="scene-furniture-grid" aria-label={room.name + '的擺設'} style={{

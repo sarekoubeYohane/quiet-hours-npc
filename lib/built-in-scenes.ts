@@ -156,6 +156,7 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
 }, {
   id: 'park', version: 1, shared: true, name: '公園',
   note: '草地與長椅區之間有步道可走。',
+  presentation: { rooms: { lawn: { outdoor: true }, benches: { outdoor: true } } },
   access: { building: 'public', rooms: {} },
   rooms: [
     { id: 'lawn', name: '草地' },

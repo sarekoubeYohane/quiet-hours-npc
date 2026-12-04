@@ -327,6 +327,41 @@ test('reopening an existing place reads the latest private template art, and a s
   assert.equal(JSON.stringify(world), before);
 });
 
+test('the park renders two open-air areas joined by a walkable path; indoor and mixed shared walls retain doors', async () => {
+  const { placeLayout } = load('place-layout');
+  const { world, place } = await apartmentWorld();
+  const park = load('built-in-scenes').builtInSceneTemplates.find(scene => scene.id === 'park');
+  const start = await require('./create-world-via-opening.cjs')({ load, name: '戶外公園', scene: park, roomId: 'lawn' });
+  const parkWorld = (await (await load('route').GET(new Request('https://test.invalid/api/world?save=' + start.input.id))).json()).world;
+  const outdoor = placeLayout(parkWorld, parkWorld.configuration.locations[0].id);
+  assert.deepEqual(outdoor.rooms.map(room => [room.name, room.outdoor]), [['草地', true], ['長椅區', true]]);
+  assert.deepEqual(outdoor.connections.map(link => [link.name, link.kind, link.state]), [['步道', 'path', 'open']]);
+  const [path] = outdoor.connections;
+  assert.notDeepEqual(path.points[0], path.points.at(-1), 'adjacent areas still show a visible segment');
+  const inside = (point, room) => point.x > room.x && point.x < room.x + room.w && point.y > room.y && point.y < room.y + room.h;
+  assert.ok(inside(path.points[0], outdoor.rooms.find(room => room.id === path.regions[0])));
+  assert.ok(inside(path.points.at(-1), outdoor.rooms.find(room => room.id === path.regions[1])));
+  assert.ok(!JSON.stringify(parkWorld).includes('"outdoor"'));
+  assert.equal(placeLayout(world, place).connections[0].kind, 'door');
+  world.configuration.sceneSources[place] = { id: 'private-garden', shared: false };
+  const garden = { id: 'private-garden', shared: false, objects: [], presentation: { rooms: { studio: { outdoor: true } } } };
+  assert.equal(placeLayout(world, place, [garden]).connections[0].kind, 'door');
+  garden.presentation.rooms.studio.origin = { x: 0, y: 5 };
+  garden.presentation.rooms.bathroom = { outdoor: true, origin: { x: 0, y: 0 } };
+  const stacked = placeLayout(world, place, [garden]);
+  const [verticalPath] = stacked.connections;
+  assert.equal(verticalPath.kind, 'path');
+  assert.equal(verticalPath.points[0].x, verticalPath.points.at(-1).x);
+  assert.ok(inside(verticalPath.points[0], stacked.rooms.find(room => room.id === verticalPath.regions[0])));
+  assert.ok(inside(verticalPath.points.at(-1), stacked.rooms.find(room => room.id === verticalPath.regions[1])));
+  const door = world.configuration.doors.find(door => door.regions.every(region => region.startsWith(place)));
+  world.scene.doors[door.id] = 'closed';
+  const privatePath = placeLayout(world, place, [garden]).connections[0];
+  assert.deepEqual([privatePath.kind, privatePath.state], ['path', 'closed']);
+  world.configuration.blockedRoomConnections = [door.regions];
+  assert.deepEqual(placeLayout(world, place, [garden]).connections.map(link => [link.kind, link.state]), [['path', 'blocked']]);
+});
+
 test('an automatic room keeps its door to a custom-sized room when only its neighbour has a saved position', async () => {
   const { world, place, roomId } = await apartmentWorld();
   const source = world.configuration.sceneSources[place];

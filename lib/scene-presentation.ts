@@ -10,7 +10,7 @@ const side = z.number().int().min(2).max(maxRoomSide);
 const originAxis = z.number().int().min(0).max(maxRoomOrigin);
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/);
 const roomArt = z.object({
-  floor: identifier.optional(), wall: identifier.optional(),
+  floor: identifier.optional(), wall: identifier.optional(), outdoor: z.boolean().optional(),
   size: z.object({ w: side, h: side }).strict().optional(),
   origin: z.object({ x: originAxis, y: originAxis }).strict().optional(),
 }).strict();
