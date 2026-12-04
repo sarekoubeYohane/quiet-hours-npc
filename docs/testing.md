@@ -105,7 +105,8 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 ## 瀏覽器驗證
 
 `node tooling/verification/browser-opening-city-map-467.mjs` 使用真實開局頁與觀察頁，拖曳兩個場所、重開草稿，再確認第 0 回合的方位與道路分鐘。瀏覽器路徑可用 `CHROMIUM_EXECUTABLE` 指定。
-俯視圖移動雛形（#466）可執行 `node tooling/verification/browser-place-walk-466.mjs`。它在實際 Chromium 載入 `PixelWorld` 並回放前後世界快照，逐幀核對人物與持有物的位置、穿門、經過戶外小路、關門時的透明度、減少動態與切換清單。輸出每例的實際耗時與畫格數；`CHROMIUM_EXECUTABLE` 可指定本機瀏覽器。
+
+俯視圖移動（#466、#479）可執行 `node tooling/verification/browser-place-walk-466.mjs`。它在實際 Chromium 載入 `PixelWorld` 並回放前後世界快照，逐幀核對穿門、小路、關門淡出淡入、人物及持有物、減少動態與切換檢視。三筆連續移動檢查人物逐一出發及同一人物再次出發，長路徑檢查動畫時長為兩秒且途中穿門。輸出包括畫格數與實際觀察耗時。`CHROMIUM_EXECUTABLE` 可指定本機瀏覽器。
 
 `node tooling/verification/browser-card-appearance-478.mjs` 在一次性本機帳號用受控模型形成建角草稿，經瀏覽器選圖並重開、完成人物卡、核對開局頭像，再於新世界的場所與人物檔案核對同一角色的圖片。
 

@@ -1,5 +1,5 @@
 import type { Cell, Rect, RoomLayout } from './place-connections';
-import type { PlaceLayout } from './place-layout';
+import { standingCells, type PlaceLayout } from './place-layout';
 import { replayEvents } from './pixel-scene';
 import type { World } from './world';
 
@@ -55,18 +55,49 @@ function route(layout: PlaceLayout, start: Cell, end: Cell): Cell[] | undefined 
   }
 }
 
-// 以提交事件核對前後兩份世界的站位。多筆移動仍直接顯示已提交世界，避免推測播放順序。
-export function placeWalk(before: World, world: World, old: PlaceLayout, current: PlaceLayout, place: string): PlaceWalk | undefined {
+// 事件只記房間，不記中途站位。保留前後世界的實際站位；中途房間沿用場所配置的空格優先順序。
+export function placeWalks(before: World, world: World, old: PlaceLayout, current: PlaceLayout, place: string): PlaceWalk[] {
   const moves = replayEvents(before, world).filter(e => e.kind === 'move');
-  if (moves.length !== 1) return;
-  const { actor, scene } = moves[0];
-  if (!scene || scene.from !== place || scene.to !== place || !scene.fromRegion || scene.fromRegion === scene.toRegion) return;
-  const source = old.characters.find(p => p.id === actor && p.roomId === scene.fromRegion);
-  const destination = current.characters.find(p => p.id === actor && p.roomId === scene.toRegion);
-  const oldRoom = old.rooms.find(r => r.id === scene.fromRegion), room = current.rooms.find(r => r.id === scene.fromRegion);
-  if (!source || !destination || !oldRoom || !room) return;
-  const from = { x: room.x + source.x - oldRoom.x, y: room.y + source.y - oldRoom.y };
-  const to = { x: destination.x, y: destination.y };
-  const path = inside(from, room) ? route(current, from, to) : undefined;
-  return { actor, kind: path ? 'walk' : 'fade', points: path ?? [from, to] };
+  const byRoom = new Map(current.rooms.map(r => [r.id, r]));
+  const positions = new Map<string, Cell>(current.characters.map(p => [p.id, { x: p.x, y: p.y }]));
+  const lastMove = new Map<string, string>();
+  for (const actor of new Set(moves.map(e => e.actor))) {
+    const steps = moves.filter(e => e.actor === actor);
+    const source = old.characters.find(p => p.id === actor), destination = current.characters.find(p => p.id === actor);
+    if (!source || !destination) continue;
+    const oldRoom = old.rooms.find(r => r.id === source.roomId), room = byRoom.get(source.roomId);
+    if (!oldRoom || !room) continue;
+    const consistent = steps.every(({ scene }, i) => scene && scene.from === place && scene.to === place &&
+      scene.fromRegion === (i ? steps[i - 1].scene?.toRegion : source.roomId) && scene.toRegion && byRoom.has(scene.toRegion));
+    const last = steps.findLast(({ scene }) => scene?.fromRegion !== scene?.toRegion);
+    if (!last || !consistent || steps.at(-1)?.scene?.toRegion !== destination.roomId) continue;
+    positions.set(actor, { x: room.x + source.x - oldRoom.x, y: room.y + source.y - oldRoom.y });
+    lastMove.set(actor, last.id);
+  }
+  const walks: PlaceWalk[] = [];
+  for (const event of moves) {
+    const { actor, scene } = event;
+    if (!lastMove.has(actor) || !scene?.fromRegion || !scene.toRegion || scene.fromRegion === scene.toRegion) continue;
+    const from = positions.get(actor)!, startRoom = byRoom.get(scene.fromRegion)!, endRoom = byRoom.get(scene.toRegion)!;
+    const destination = current.characters.find(p => p.id === actor)!;
+    let to: Cell;
+    if (event.id === lastMove.get(actor)) {
+      to = { x: destination.x, y: destination.y };
+    } else {
+      const occupied = new Set([...positions].filter(([id]) => id !== actor).map(([, p]) => key(p)));
+      const spaces = standingCells(endRoom).filter(cell => !current.objects.some(obj => inside(cell, obj)));
+      const interim = spaces.find(p => !occupied.has(key(p))) ?? spaces[0];
+      if (!interim) {
+        // 這名人物的中途無可畫站位，保留其已提交位置；其他人的回放仍可繼續。
+        lastMove.delete(actor);
+        positions.set(actor, destination);
+        continue;
+      }
+      to = interim;
+    }
+    const points = inside(from, startRoom) ? route(current, from, to) : undefined;
+    walks.push({ actor, kind: points ? 'walk' : 'fade', points: points ?? [from, to] });
+    positions.set(actor, to);
+  }
+  return walks.filter(walk => lastMove.has(walk.actor));
 }

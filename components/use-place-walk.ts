@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { cellBox, type Cell, type PlaceLayout } from '@/lib/place-layout';
-import { placeWalk, type PlaceWalk } from '@/lib/place-walk';
+import { placeWalks, type PlaceWalk } from '@/lib/place-walk';
 import type { World } from '@/lib/world';
 
 function frame(p: Cell, layer: number): Keyframe {
@@ -15,8 +15,8 @@ function animateMove(actor: HTMLElement, held: HTMLElement | null, walk: PlaceWa
   const distances = [0];
   for (let i = 1; i < points.length; i++) distances.push(distances[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
   const length = distances[distances.length - 1];
-  // 雛形以固定的每格時間播放；不推算世界分鐘，也不截短路線。
-  const duration = walk.kind === 'fade' ? 420 : Math.max(1, length) * 110;
+  // 距離只決定各畫格在時間軸上的比例；長路線加速走完，每筆步行最多兩秒。
+  const duration = walk.kind === 'fade' ? 420 : Math.min(2000, Math.max(1, length) * 110);
   const offsets = distances.map(d => length ? d / length : 1);
   const frames = (z: number): Keyframe[] => walk.kind === 'walk'
     ? points.map((p, i) => ({ ...frame(p, z), offset: offsets[i] }))
@@ -56,27 +56,50 @@ export function usePlaceWalk(world: World, layout: PlaceLayout, placeId: string,
     cancel.current();
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (before.placeId !== placeId || motion.matches || document.visibilityState === 'hidden') return;
-    const walk = placeWalk(before.world, world, before.layout, layout, placeId);
-    if (!map.current || !walk) return;
-    const actor = [...map.current.querySelectorAll<HTMLElement>('[data-character-id]')].find(el => el.dataset.characterId === walk.actor);
-    if (!actor?.animate) return;
-    const held = [...map.current.querySelectorAll<HTMLElement>('[data-held-items]')].find(el => el.dataset.heldItems === walk.actor);
-    const animations = animateMove(actor, held ?? null, walk);
+    const walks = placeWalks(before.world, world, before.layout, layout, placeId);
+    if (!map.current || !walks.length) return;
+    const actors = new Map([...map.current.querySelectorAll<HTMLElement>('[data-character-id]')].map(el => [el.dataset.characterId, el]));
+    const held = new Map([...map.current.querySelectorAll<HTMLElement>('[data-held-items]')].map(el => [el.dataset.heldItems, el]));
+    if (!walks.every(walk => actors.get(walk.actor)?.animate)) return;
+    const waiting = new Map<string, Animation[]>();
+    function standAt(id: string, point: Cell) {
+      for (const animation of waiting.get(id) ?? []) animation.cancel();
+      const stand = (el: HTMLElement, z: number) => el.animate([frame(point, z), frame(point, z)], { duration: 0, fill: 'forwards' });
+      const layers = [stand(actors.get(id)!, 1)];
+      const item = held.get(id);
+      if (item) layers.push(stand(item, 2));
+      waiting.set(id, layers);
+    }
+    for (const walk of walks) if (!waiting.has(walk.actor)) standAt(walk.actor, walk.points[0]);
     notify.current?.(true);
     let playing = true;
+    let active: Animation[] = [];
     const finish = () => {
       if (!playing) return;
       playing = false;
       document.removeEventListener('visibilitychange', interrupted);
       motion.removeEventListener('change', interrupted);
-      for (const animation of animations) animation.cancel();
+      for (const animation of active) animation.cancel();
+      for (const group of waiting.values()) for (const animation of group) animation.cancel();
       notify.current?.(false);
     };
     const interrupted = () => { if (document.hidden || motion.matches) finish(); };
     cancel.current = finish;
     document.addEventListener('visibilitychange', interrupted);
     motion.addEventListener('change', interrupted);
-    void animations[0].finished.then(finish, finish);
+    async function play() {
+      try {
+        for (const walk of walks) {
+          active = animateMove(actors.get(walk.actor)!, held.get(walk.actor) ?? null, walk);
+          await active[0].finished;
+          if (!playing) return;
+          standAt(walk.actor, walk.points[walk.points.length - 1]);
+          for (const animation of active) animation.cancel();
+        }
+      } catch { /* An interrupted browser animation settles to the committed snapshot. */ }
+      finally { finish(); }
+    }
+    void play();
   });
   return map;
 }

@@ -282,7 +282,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `scene-assets.ts` | 場景素材（#451）。圖庫登記在 `public/scene-assets/manifest.json`：每張圖的檔案、尺寸與放大倍數、佔格（寬×深）、是否擋路、圖中物件底邊 `baselineY`、物件狀態對應的圖 `states`；新增素材只改清單。`objectArt`／`floorArt`／`wallArt` 依代號查清單（畫面尺寸是檔案尺寸除以放大倍數，一個遊戲像素等於一個 CSS 像素）。`placePresentation(world, placeId)` 由 `configuration.sceneSources` 找出場所來自哪個範本，回傳房間的地板與牆、物件的圖與範本指定的格子。房間材質、家具圖、格子與翻轉存於範本選填的 `presentation`；觀察頁依原帳號讀取最新私人範本，共用範本直接查場景庫。只給畫面用，不寫回世界、不進 NPC 輸入 |
 | `place-layout.ts` | 場所配置的純投影（#434、#438、#439）：`placeLayout(world, placeId)` 只讀世界，算出俯視格子上的房間矩形、人物格子（含各自持有的物件 `holding`）與物件格子 `objects`（#439：未被持有且仍存在的物件不與人物或其他物件同格，放不下時房間往下加大；#451：佔格 `w`×`h` 與是否擋路 `blocking` 來自素材清單，沒有素材的物件是單格、不擋路；範本指定格子且仍在原房間的物件先放，其餘自動放進空格；人物不站在任何家具佔用的格子上），房間帶出地板與牆的素材代號，同一個世界狀態結果固定；`cellBox` 是格子座標換成畫面位置的唯一換算處，`tileSize` 與房間預設格數是暫定值。只給畫面用，不寫回世界、不進 NPC 輸入 |
 | `place-connections.ts` | `placeLayout` 在家具排好、得知各房尺寸後，依同場所的連線排列房間並投影 `connections`（#440）。開關狀態讀 `scene.doors`，堵住的房間對讀 `configuration.blockedRoomConnections`。共用邊的門定位在牆上，其他連線沿空地或牆邊畫成小路。`components/place-connection.tsx` 畫門、小路與狀態，清單與俯視圖共用同一份狀態。 |
-| `place-walk.ts` | #466 單次人物移動的畫面投影。`placeWalk` 以 `pixel-scene.ts` 的 `replayEvents` 取得新提交的事件，核對同場所的房間起訖與前後站位，在現況配置的可行走格、開門及小路之間找路。走不通時以起訖兩點淡出淡入。`components/use-place-walk.ts` 暫時覆蓋已提交站位的 DOM 位置，持有物與人物一起播放；結束或切換時立即回到世界站位並通知 `WorldApp`。多筆移動直接顯示已提交位置。 |
+| `place-walk.ts` | #466、#479 的人物移動畫面投影。`placeWalks` 從 `pixel-scene.ts` 的 `replayEvents` 取得新提交的事件，核對同場所的房間起訖與前後站位，再依提交順序逐筆找路。同一人物再次移動會接續前一段的終點。路徑沿可行走格、開門與小路，走不通時在兩端淡出淡入。`components/use-place-walk.ts` 依序播放人物及持有物，單筆最多兩秒，保留完整路徑。結束或中止時恢復已提交站位並通知 `WorldApp`。 |
 
 ### 帳號、存檔、儲存
 
