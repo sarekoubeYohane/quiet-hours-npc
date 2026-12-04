@@ -54,12 +54,8 @@ async function verifyObservedResults() {
       signInPath:'/login',displayName:'fixture',environment:{caption:'fixture',builtAtLabel:'unknown'},
     })));
     const map=document.querySelector('[aria-label="世界像素地圖"]');
-    const picker=map.querySelector('[aria-label="觀看場所"]');
     async function select(place){
-      await React.act(async()=>{
-        Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype,'value').set.call(picker,place);
-        picker.dispatchEvent(new window.Event('change',{bubbles:true}));
-      });
+      await React.act(async()=>map.querySelector('[data-place-id="'+place+'"]').click());
     }
     // 這裡檢查的是清單檢視的文字；俯視圖上的物件見 tests/place-items-ui.test.cjs（#439）。
     await React.act(async()=>[...map.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button=>button.textContent==='清單').click());

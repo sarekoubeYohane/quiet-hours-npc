@@ -28,10 +28,14 @@ test('explicit AI arrangement uses frozen selected sources, stays a proposal, th
  let captured;const app=await startApp({diceFaces:Array(20).fill(4),modelResponder:request=>{const input=JSON.parse(request.messages.at(-1).content);if(input.task==='character-card-assessment-v1')return {bonuses:[]};captured=input;return proposal(input);}});
  try{
   const j=await journey(app),op=operationId();
+  const mapPositions=[{placeId:'home',x:2,y:3}];
+  ({draft:j.draft}=await j.ok('/api/opening-drafts',{operationScope:'a',id:j.draft.id,version:j.draft.version,body:{...j.draft.body,mapPositions}}));
   const reply=await j.ok('/api/opening-drafts/arrange',{operationScope:'a',id:j.draft.id,version:j.draft.version,operationId:op,worldContext:j.scope.world.contextId});
   assert.equal(reply.arrangement.state,'complete');assert.equal(captured.task,'opening-arrangement-v1');assert.equal(captured.cards[0].id,j.card.id);assert.equal(captured.scenes[0].id,j.scene.id);assert.deepEqual(reply.draft.body.city,j.draft.body.city,'model cannot silently adopt');
+  assert.doesNotMatch(JSON.stringify(app.modelRequests),/mapPositions/);
   const adopted=await j.ok('/api/opening-drafts/arrange',{operationScope:'a',id:j.draft.id,version:j.draft.version,operationId:op,action:'adopt',proposalVersion:reply.arrangement.version,city:reply.arrangement.city});
   assert.equal(adopted.draft.body.city.characters[0].placeId,'home');assert.equal(adopted.world.objects.find(object=>object.label==='木桌').state.condition,'良好');
+  assert.deepEqual(adopted.draft.body.mapPositions,mapPositions);
   const saved=await j.ok('/api/saves',{operationScope:'a',id:crypto.randomUUID(),draftId:j.draft.id,draftVersion:adopted.draft.version});assert.equal(saved.world.turn,0);assert.deepEqual(saved.world.characters[0].attributes.values,j.card.values);assert.equal(saved.world.objects.find(object=>object.label==='木桌').state.condition,'良好');
   assert.equal(app.modelRequests.length,2);assert.deepEqual((await j.ok('/api/character-cards?accountScope=account-operations%3Aa')).cards.find(card=>card.id===j.card.id),j.card);
  }finally{await app.close();}

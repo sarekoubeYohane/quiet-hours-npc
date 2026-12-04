@@ -11,7 +11,14 @@ import { sceneForOpening, type SceneTemplate } from './scene-templates';
 import type { World } from './world';
 import type { CityPreview } from './city-draft';
 import { readSaveCreation,SaveAccessError } from './world-saves';
-export const openingBodySchema=z.object({name:z.string().trim().max(80),description:z.string().max(1600),step:z.number().int().min(1).max(5),city:cityDraftSchema}).strict();
+import { cityMapSide } from './city-map-positions';
+const mapCoordinate=z.number().int().min(0).max(cityMapSide-1);
+const mapPosition=z.object({placeId:z.string().min(1).max(24),x:mapCoordinate,y:mapCoordinate}).strict();
+export const openingBodySchema=z.object({name:z.string().trim().max(80),description:z.string().max(1600),step:z.number().int().min(1).max(5),city:cityDraftSchema,
+ mapPositions:z.array(mapPosition).max(cityMapSide).optional()}).strict().refine(({city,mapPositions=[]})=>
+ mapPositions.every(p=>city.places.some(place=>place.id===p.placeId)) &&
+ new Set(mapPositions.map(p=>p.placeId)).size===mapPositions.length &&
+ new Set(mapPositions.map(p=>p.x+','+p.y)).size===mapPositions.length);
 const identity=z.string().regex(saveUuidPattern);
 const operationScope=z.string().min(1).max(128);
 export const openingInputSchema=z.union([

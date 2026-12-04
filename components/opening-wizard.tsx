@@ -10,6 +10,8 @@ import {useRouter} from 'next/navigation';
 import SaveNavigation from './save-navigation';
 import {OpeningRoomEditor} from './opening-room-editor';
 import {OpeningRelations,OpeningRoads} from './opening-configuration-controls';
+import OpeningCityMap from './opening-city-map';
+import type { CityMapPosition } from '@/lib/city-map-positions';
 import OpeningArrangementPanel from './opening-arrangement-panel';
 import type {ArrangementView} from '@/lib/opening-arrangement-store';
 import {OpeningReview,focusReviewEditor,restoreReviewPosition,type ReviewBookmark} from './opening-review';
@@ -19,7 +21,7 @@ import type {CityDraft,CityPreview} from '@/lib/city-draft';
 import type {World} from '@/lib/world';
 type OpeningCharacter=CityDraft['characters'][number];
 type OpeningCity=CityDraft;
-type Body={name:string;step:number;description:string;city:OpeningCity};
+type Body={name:string;step:number;description:string;city:OpeningCity;mapPositions?:CityMapPosition[]};
 type Draft={id:string;version:number;body:Body;sources:{cards:CharacterCard[];scenes:SceneTemplate[]};finalizedSaveId?:string};
 type Reply={previousArrangement?:ArrangementView;arrangement?:ArrangementView;operationScope?:string;draft?:Draft;preview?:CityPreview;world?:World;error?:string};
 const steps=['選人物','場景與安排','核對開局'];
@@ -115,7 +117,7 @@ export default function OpeningWizard({draftId,restartSaveId,example,owner,heade
  const flush=async()=>{if(conflict)return false;let accepted=await save();while(accepted&&dirty.current)accepted=await save();return accepted;};
  useDraftNavigation(dirty.current||!!writing.current,flush);
  const stage=stageOf(body.step);
- const updateCity=(city:OpeningCity)=>change({...current.current,city});
+ const updateCity=(city:OpeningCity)=>change({...current.current,city,mapPositions:current.current.mapPositions?.filter(p=>city.places.some(place=>place.id===p.placeId))});
  const updateCharacter=(index:number,value:Partial<OpeningCharacter>)=>updateCity({...body.city,characters:body.city.characters.map((actor,i)=>i===index?{...actor,...value}:actor)});
  const sceneFor=(placeId:string)=>{const place=body.city.places.find(value=>value.id===placeId);return place&&scenes.find(scene=>scene.id===place.templateId&&scene.version===place.version);};
  const roomsFor=(placeId:string)=>[...(sceneFor(placeId)?.rooms??[]),...(body.city.finalization?.spaces.find(space=>space.placeId===placeId)?.rooms??[])];
@@ -222,6 +224,7 @@ export default function OpeningWizard({draftId,restartSaveId,example,owner,heade
    {stage===2&&sceneGroup==='場所與道路'&&<>
     <OpeningRoomEditor initialTarget={reviewVisit?.target.kind==='room'?reviewVisit.target:undefined} city={body.city} cards={cards} scenes={scenes} update={updateCity} onNavigate={()=>{if(!failed&&!conflict)void flush();}}/>
     <OpeningRoads city={body.city} update={updateCity}/>
+    <OpeningCityMap city={body.city} positions={body.mapPositions} onChange={mapPositions=>change({...current.current,mapPositions})}/>
    </>}
    {stage===2&&sceneGroup==='人物關係'&&<OpeningRelations city={body.city} cards={cards} update={updateCity} expanded/>}
    {stage===3&&<OpeningReview name={body.name} description={body.description} city={body.city} preview={preview} world={candidate} cards={sources.cards} bookmark={reviewVisit} onEdit={editFromReview}/>}

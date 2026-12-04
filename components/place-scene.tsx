@@ -9,11 +9,15 @@ import { worldLocations } from '@/lib/world-configuration';
 import { connectionStateLabels } from './place-connection';
 import { PixelSprite } from './pixel-sprite';
 import PlaceMap from './place-map';
+import CityMap from './city-map';
+import type { CityMapPosition } from '@/lib/city-map-positions';
 
 const views = [['map', '俯視圖'], ['list', '清單']] as const;
 
 // 自訂城市的場所畫面：預設是俯視圖，可切回文字清單（#438）。沒有城市設定的舊世界不走這裡。
-export default function PlaceScene({ accountScope, world, selected, onSelect }: { accountScope?: string; world: World; selected: string; onSelect: (id: string) => void }) {
+export default function PlaceScene({ accountScope, world, selected, onSelect, mapPositions }: {
+  accountScope?: string; world: World; selected: string; onSelect: (id: string) => void; mapPositions?: CityMapPosition[];
+}) {
   const [placeId, setPlaceId] = useState('');
   const [view, setView] = useState<typeof views[number][0]>('map');
   const [library, setLibrary] = useState<{ owner: string; templates: SceneViewSource[] }>();
@@ -37,12 +41,12 @@ export default function PlaceScene({ accountScope, world, selected, onSelect }: 
   // 兩種檢視都以同一份配置決定誰在哪個房間。
   const layout = placeLayout(world, place.id, library?.owner === 'account-operations:' + accountScope ? library.templates : undefined);
   const travelers = world.characters.filter(person => person.plan?.journey);
-  return <>
-    <label className="city-scene-picker">觀看場所
-      <select aria-label="觀看場所" value={place.id} onChange={event => setPlaceId(event.target.value)}>
-        {places.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-    </label>
+  return <div className="city-scene-layout">
+    {view === 'map' ? <CityMap world={world} placeId={place.id} onPlace={setPlaceId} selected={selected} onSelect={onSelect} positions={mapPositions}/>
+      : <nav className="city-place-list" aria-label="觀看場所">
+        {places.map(item => <button key={item.id} type="button" data-place-id={item.id} aria-label={'觀看' + item.name}
+          aria-current={item.id === place.id ? 'location' : undefined} onClick={() => setPlaceId(item.id)}>{item.name}</button>)}
+      </nav>}
     <section className="city-observation-scene" aria-label="目前觀看場所">
       <div className="place-scene-heading">
         <h2>{place.name}</h2>
@@ -75,13 +79,13 @@ export default function PlaceScene({ accountScope, world, selected, onSelect }: 
         {link.name}：{connectionStateLabels[link.state]}
       </span>)}</div>}
     </section>
-    {!!travelers.length && <section className="city-travel-list" aria-label="移動途中">
+    {view === 'list' && !!travelers.length && <section className="city-travel-list" aria-label="移動途中">
       <h3>移動途中</h3>
       <ul>{travelers.map(person => <li key={person.id}>
         <button type="button" onClick={() => onSelect(person.id)} aria-pressed={selected === person.id}>
-          {person.name} · 前往{places.find(item => item.id === person.plan?.journey?.location)?.name}
+          {person.name} · 前往{places.find(item => item.id === person.plan?.journey?.location)?.name ?? '未知目的地'}
         </button>
       </li>)}</ul>
     </section>}
-  </>;
+  </div>;
 }
