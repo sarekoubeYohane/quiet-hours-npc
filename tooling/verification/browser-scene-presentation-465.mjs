@@ -39,6 +39,9 @@ try {
   await button(observer, '下一步：場景與安排').click();
   await button(observer, '加入 擺設驗收').click();
   await observer.locator('[name="opening-name"]').fill('呈現資料驗收');
+  await button(observer, '人物').click();
+  await observer.getByLabel('店主起始場所', { exact: true }).selectOption({ label: '擺設驗收' });
+  await observer.getByLabel('店主起始房間', { exact: true }).selectOption({ label: '房間' });
   await button(observer, '下一步：核對開局').click();
   await button(observer, '確認開局，進入觀察').click();
   await observer.waitForURL(url => url.pathname === '/observe');
