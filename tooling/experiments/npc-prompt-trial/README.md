@@ -102,7 +102,7 @@ foreach ($scene in 'sleep-draft','companion-draft') {
 | 檔案 | 用途 |
 | --- | --- |
 | `assemble.cjs` | 草稿的組裝原型：依這回合的輸入決定放哪些條件段落 |
-| `single-turn.mjs` | 單回合：每位人物的第一個決定，回覆經正式的 `aiDecision` 驗證 |
+| `single-turn.mjs` | 單回合：每位人物的第一個決定，回覆經 `tooling/verification/direct-model-entries.cjs` 的 `aiDecision`（正式的 `npcDecisionTask` 判定）驗證 |
 | `multi-turn.test.cjs` | 多回合：經正式的 world route 連續推進，NPC 與裁定都用真實模型 |
 
 ## Key

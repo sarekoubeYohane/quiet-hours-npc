@@ -25,7 +25,7 @@ test('a recall-enabled dispatch describes both choices and the actual decision c
   }
 });
 
-const {aiDecision} = load('models');
+const {aiDecision} = require('../tooling/verification/direct-model-entries.cjs')(load);
 const {seedWorld} = load('world');
 const {createFormalMentalEnergy} = load('formal-mental-policy');
 // The committed excerpts retain the provider's formatting. Only save-specific handles are replaced.

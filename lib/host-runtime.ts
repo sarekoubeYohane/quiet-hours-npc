@@ -1,8 +1,8 @@
 import { isModelProvider, modelMode, modelProviders, providerForMode, type ModelProvider } from './model-providers';
-import { playerAccount, playerBilling, reconcileOperationUsage, type PlayerAccountView } from './player-account-budget';
+import { playerAccount, playerBilling, reconcileOperationUsage } from './player-account-budget';
 import { readEffectiveModels } from './model-settings-store';
 import { ensureAccountOperationLedger } from './world-saves';
-import { type ModelObserver } from './model-adapter';
+import { type ModelObserver, ModelResponseTimeout } from './model-adapter';
 import { recoverPaidUsage, paidDelta, emptyUsageReceipt, boundUsageReceipts, type UsageReceipt } from './usage-recovery';
 import { roundTimePolicy, roundLeaseMs, roundClientMs, deadlineSignal, awaitSignal, checkSignal } from './round-time-policy';
 import { createDecisionTrace } from './decision-trace-capture';
@@ -12,7 +12,8 @@ import { currentEnvironment } from './environment';
 import { worldForClient } from './acceptance-scene';
 import { EffectValidationError } from './world-effects';
 import { type AdjudicationFailure, type WorldTaskServices } from './adjudication';
-import { type PriceInput } from './costs';
+import { type DispatchKind, type PriceInput } from './costs';
+import { modelTasks, type DispatchWiring } from './model-task';
 import { env } from 'cloudflare:workers';
 import { boundRecallStorage } from './recall';
 import { RecallServiceError } from './recall-services';
@@ -102,17 +103,13 @@ export const respond = (body: Record<string, unknown>, status = 200): OperationR
 export type OperationChecks = { b: OperationBody; accountId: string; binding: SaveBinding; id: string };
 export type WorldChecks = OperationChecks & { world: World; version: number };
 type Checked = OperationReply | void | undefined;
-type Billing = ReturnType<typeof playerBilling>;
-export type ModelDispatch = {
-  observer: ModelObserver | undefined; fetcher: ReturnType<Billing['fetcher']>; beforeDispatch: ReturnType<Billing['beforeDispatch']>; onSettled: Billing['finish'];
-  reportUsage: (...after: ((tokens: TokenUsage) => void)[]) => (tokens: TokenUsage) => Promise<void>;
-};
-/** 取得租約後交給 handler 的能力。派送模型只能經 `dispatchModel` 取得接線。 */
+/** 取得租約後交給 handler 的能力。派送模型只能經模型任務（`modelTasks`）。 */
 export type OperationContext = WorldChecks & {
-  operationId: string; issuedAt: number; accountPlayer: PlayerAccountView; services?: WorldTaskServices; trace: WorldTrace;
+  operationId: string; issuedAt: number; services?: WorldTaskServices; trace: WorldTrace;
   decisionTrace: ReturnType<typeof createDecisionTrace> | undefined; workDeadline: number;
-  verifyLease: () => Promise<void>; workWait: <T>(promise: Promise<T>) => Promise<T>; modelSignal: () => AbortSignal;
-  dispatchModel: (task: 'npc' | 'adjudication' | 'feelings', world: World, actor: Character | undefined, provider: ModelProvider, model: string, key: string, options: { evidence: boolean; withinWorkDeadline: boolean; forward?: typeof fetch }) => ModelDispatch;
+  verifyLease: () => Promise<void>; workWait: <T>(promise: Promise<T>) => Promise<T>;
+  /** 這次操作的模型任務（`lib/model-task.ts`）。`roundUsage`：推進回合沿用回合開始時取得的世界內用量。 */
+  modelTasks: (roundUsage?: () => AIUsage) => ReturnType<typeof modelTasks>;
   /** 切換故事後，讓較早的操作身分全部視為已過期。 */
   forgetEarlierOperations: () => void;
 };
@@ -205,7 +202,9 @@ export async function runOperation({accountId,binding,body,bodyLength,timePolicy
   let workSignal:AbortSignal|undefined,finishSignal:AbortSignal|undefined;
   const workWait=<T,>(promise:Promise<T>)=>workSignal?awaitSignal(promise,workSignal):promise;
   const finishWait=<T,>(promise:Promise<T>)=>finishSignal?awaitSignal(promise,finishSignal):promise;
-  const modelSignal=()=>deadlineSignal(Math.min(Date.now()+roundTimePolicy.modelMs,workDeadline),workDeadline-Date.now()<roundTimePolicy.modelMs?'round-work':'model',workSignal);
+  // A call has no fixed total of its own: the transport enforces the first-response and idle waits,
+  // and the call may use what is left of the round's work window.
+  const modelSignal=()=>deadlineSignal(workDeadline,'round-work',workSignal);
   let decisionTrace:ReturnType<typeof createDecisionTrace>|undefined;
   let traceSaved=false,traceWriteFailed=false;
   let traceStatus:{status:string;gap?:string;lastKnownStage?:string}={status:'pending',gap:'world-and-trace-are-separate-transactions'};
@@ -364,11 +363,11 @@ export async function runOperation({accountId,binding,body,bodyLength,timePolicy
     };
     // 派送模型的共同接線：帳號預算預留與結算、決策追溯與操作證據的 observer 都在這裡接上。
     // 各派送點的差異以參數明示（#338 對照表），這裡不改變任何一處的既有行為。
-    const dispatchModel=(task:'npc'|'adjudication'|'feelings',w:World,actor:Character|undefined,provider:ModelProvider,model:string,key:string,options:{evidence:boolean;withinWorkDeadline:boolean;forward?:typeof fetch})=>{
-      const observer:ModelObserver|undefined=decisionTrace?.observer(task,actor,{...w,modelPrices:accountPlayer.prices},provider,model,key,options.evidence&&actor?evidence?.observer(task,actor.id,provider,model,key):undefined);
+    const dispatchModel=(task:DispatchKind,w:World,actor:Character|undefined,provider:ModelProvider,model:string,key:string,options:{evidence:boolean;withinWorkDeadline:boolean;traceContent?:boolean})=>{
+      const observer:ModelObserver|undefined=decisionTrace?.observer(task,actor,{...w,modelPrices:accountPlayer.prices},provider,model,key,options.evidence&&actor?evidence?.observer(task,actor.id,provider,model,key):undefined,options.traceContent);
       return {
         observer:options.withinWorkDeadline&&observer?((event:Parameters<ModelObserver>[0])=>workWait(Promise.resolve(observer(event)))) as ModelObserver:observer,
-        fetcher:billing!.fetcher(options.forward),
+        sent:billing!.markSent,
         beforeDispatch:billing!.beforeDispatch(provider,model,task),
         onSettled:billing!.finish,
         /** 先結算帳號帳本，再依序回報世界內用量與費用。 */
@@ -379,7 +378,8 @@ export async function runOperation({accountId,binding,body,bodyLength,timePolicy
     let adjudicationFailure: AdjudicationFailure | undefined;
     let extras: Record<string, unknown> = {};
     {
-      const outcome = await handler.run?.({ ...checks, world, version, operationId, issuedAt, accountPlayer, services, trace, decisionTrace, workDeadline, verifyLease, workWait, modelSignal, dispatchModel, forgetEarlierOperations: () => { journal.floor = Math.max(journal.floor, issuedAt - 1); } });
+      const wiring: DispatchWiring = { ...checks, world, version, operationId, accountPlayer, services, verifyLease, workWait, modelSignal, dispatchModel, traceDispatch: () => traceWorld(trace, 'model-dispatch') };
+      const outcome = await handler.run?.({ ...checks, world, version, operationId, issuedAt, services, trace, decisionTrace, workDeadline, verifyLease, workWait, modelTasks: roundUsage => modelTasks(wiring, roundUsage), forgetEarlierOperations: () => { journal.floor = Math.max(journal.floor, issuedAt - 1); } });
       if (outcome?.world) world = outcome.world;
       failure = outcome?.failure; adjudicationFailure = outcome?.adjudicationFailure; extras = outcome?.extras ?? {};
     }
@@ -400,7 +400,7 @@ export async function runOperation({accountId,binding,body,bodyLength,timePolicy
     const settledAccount=await playerAccount(accountId);
     if(generatingSetup||paidAdvance)await reconcileOperationUsage(accountId,id,operationId,initialUsage,world);
     const result: OperationResult = failure
-      ? { status: failure instanceof BudgetExceeded ? 429 : 502, body: { world:worldForClient(world), version: version + 1, accountPlayer:settledAccount, error: failure.name === 'TimeoutError' ? '模型回應逾時，本回合沒有推進。呼叫次數已記錄。' : failure.message, limitReached: failure instanceof BudgetExceeded, stopReason: stopReason(failure), ...(adjudicationFailure?{adjudicationFailure}:{}) } }
+      ? { status: failure instanceof BudgetExceeded ? 429 : 502, body: { world:worldForClient(world), version: version + 1, accountPlayer:settledAccount, error: failure.name === 'TimeoutError' ? `模型回應逾時，本回合沒有推進。${failure instanceof ModelResponseTimeout ? failure.message : ''}呼叫次數已記錄。` : failure.message, limitReached: failure instanceof BudgetExceeded, stopReason: stopReason(failure), ...(adjudicationFailure?{adjudicationFailure}:{}) } }
       : { status: 200, body: { world:worldForClient(world), version: version + 1, accountPlayer:settledAccount, limitReached: (b.mode !== 'demo' || generatingSetup) && budgetReached(settledAccount.usage, settledAccount.limits), ...extras } };
     decisionTrace?.step('world-candidate',undefined,{outcome:failure?'rolled-back':'candidate',failure:failure?.message});
     candidateWorld=world;

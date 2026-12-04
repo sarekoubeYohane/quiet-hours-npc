@@ -1,40 +1,42 @@
 import { isModelProvider, providerForMode } from './model-providers';
-import { suggestOpeningResources, mapResourceActors, prepareOpeningResources, validateOpeningResourceRequest } from './opening-resources';
-import {repairOpeningRoads,openingRepairSource} from './opening-road-repair';
+import { openingResourcesTask, mapResourceActors, applyOpeningResources, unbound } from './opening-resources';
+import { arrangementBlock, resourcesBlock, setupFailure, type SetupWork } from './setup-work-checks';
+import { ReplyRefused } from './model-task';
+import {openingRoadRepairTask,openingRepairSource} from './opening-road-repair';
 import { readArrangement, storeArrangementResult,storedArrangementResult,type ArrangementRequest } from './opening-arrangement-store';
-import { arrangeOpening } from './opening-arrangement-model';
+import { openingArrangementTask } from './opening-arrangement-model';
 import type {OpeningDraft} from './opening-drafts';
+import type {CityDraft} from './city-draft';
 import { playerAccount, setPlayerAccount } from './player-account-budget';
-import { assessCharacterCard, characterFormationIssue } from './character-formation';
+import { cardAssessmentTask, characterFormationIssue } from './character-formation';
 import { saveCardAssessment } from './character-card-store';
 import { loadCharacterDraft } from './character-draft-store';
 import { adoptFormalMentalEnergy, validateMentalAdoption } from './formal-mental-enablement';
 import { enablePersonalNeeds, validateBodyNeedsSetup } from './body-needs-policy';
 import { characterSetupSchema, formCharacterAttributes } from './character-attributes';
-import { requestControlledFeelings } from './controlled-feelings';
+import { controlledFeelingsTask } from './controlled-feelings';
 import { readMentalEnergyTestPolicy } from './mental-energy';
-import { CharacterTemplateValidationError, initialMemoryCapacityError } from './character-templates';
+import { initialMemoryCapacityError } from './character-templates';
 import { initializeCity } from './city-initialization';
-import { requestModel, formatRepairEnabled, type ModelService } from './model-adapter';
-import { readOpeningDescription, suggestOpeningRelationships } from './opening-relationship-generation';
+import { readOpeningDescription, openingRelationshipsTask } from './opening-relationship-generation';
 import { cityDraftSchema, prepareCity } from './city-creation';
-import { generateCharacterFields, readCharacterGeneration } from './character-generation';
+import { characterGenerationTask, readCharacterGeneration } from './character-generation';
 import { confirmsBodyConsequences } from './needs';
 import { traceActorSnapshot } from './decision-trace-capture';
 import { cancelActivity } from './activity-lifecycle';
 import { bindRoutine, selectRoutineForDecision, retainUnconfirmedBodyReview, routineOffer, routineCandidateSchema, resolveRoutineCandidate, adjudicationFormatError } from './routine-rules';
 import { enterAcceptanceScene, exitAcceptanceScene } from './acceptance-scene';
 import { requiresWorldEffects, authorityForProposal, EffectValidationError } from './world-effects';
-import { requestAdjudication, buildAdjudicationInput, validateExistingAdjudication, captureAdjudicationFailure, type AdjudicationFailure, type AdjudicationRepair } from './adjudication';
-import { validPrice, beginCost } from './costs';
+import { adjudicationTask, buildAdjudicationInput, validateExistingAdjudication, captureAdjudicationFailure, type AdjudicationFailure } from './adjudication';
+import { validPrice } from './costs';
 import { env } from 'cloudflare:workers';
 import { recallMemories } from './recall';
 import { reserveRecallDispatch, recallBudgetLimits, recallBudgetDatabase } from './recall-services';
 import { record, resolve } from './world';
-import { aiDecision } from './models';
-import { accountUsage, advanceActivities, BudgetExceeded, currentUsage, validBudgetLimits, budgetReached } from './activities';
+import { npcDecisionTask } from './models';
+import { advanceActivities, BudgetExceeded, validBudgetLimits, budgetReached } from './activities';
 import { clearModelKey, saveModelKey, readModelKey, modelKeyStatus, modelKeyStorageAvailable } from './model-keys';
-import { acceptOperation, respond, restoreWorld, runOperation, traceWorld, type OperationInput, type OperationChecks, type WorldChecks, type OperationHandler, type OperationOutcome, type OperationTable } from './host-runtime';
+import { acceptOperation, respond, restoreWorld, runOperation, type OperationInput, type OperationChecks, type WorldChecks, type OperationHandler, type OperationOutcome, type OperationTable } from './host-runtime';
 
 /**
  * 主持執行層受理的各項操作（#338）。每個操作是一個 handler：受理前的檢查分成數個
@@ -88,10 +90,14 @@ const advanceOperation = (): OperationHandler => ({
     if(b.operation==='advance'&&(world.pursuitVersion!==1||typeof world.pursuitContext!=='string'))return respond({error:'此世界使用舊意圖契約，舊資料仍可讀取；請從新開存檔建立新世界，原存檔與用量保留。',worldResetRequired:true},409);
   },
   async run(ctx): Promise<OperationOutcome> {
-    const { b, accountId, id, operationId, version, world, accountPlayer, services, trace, decisionTrace, workDeadline, verifyLease, workWait, modelSignal, dispatchModel } = ctx;
+    const { b, accountId, id, operationId, version, world, services, trace, decisionTrace, workDeadline, verifyLease, workWait } = ctx;
     let failure: Error | undefined;
     let adjudicationFailure: AdjudicationFailure | undefined;
     let adjudicationAttempt: { actorId:string; input:unknown; raw:string; secrets:string[]; stage:'parse'|'effects' } | undefined;
+    // 沿用回合開始時取得的世界內用量：整點換窗只影響下一回合。
+    const runModelTask = ctx.modelTasks(() => world.aiUsage!);
+    // NPC 自主決策的第一次派送與接管後感受共用的派送預留 key：回合內的第幾次派送。
+    const roundReservation = () => `${id}:${operationId}:chat:${world.aiUsage?.totalCalls || 0}`;
       const before = structuredClone(world);
       try {
         if(b.mode!=='demo'){const account=await playerAccount(accountId);if(budgetReached(account.usage,account.limits))throw new BudgetExceeded();}
@@ -102,52 +108,33 @@ const advanceOperation = (): OperationHandler => ({
           onActor:(w,c)=>decisionTrace?.step('npc-feedback',c.id,{...traceActorSnapshot(c),shortTerm:c.shortTerm,memories:c.memories,observations:c.observations,control:c.control,minute:w.minute,turn:w.turn,resolutions:w.events.filter(event=>event.actor===c.id&&event.time===w.minute&&event.resolution).map(event=>({eventId:event.id,resolution:event.resolution})),routineAudit:w.routineAudit?.filter(item=>item.actorId===c.id&&item.turn===w.turn)}),
           minutes: b.minutes!, mode: b.mode!, modelKey: b.mode === 'demo' ? 'demo' : `${b.mode}:${b.model}`,
           limits:{calls:null,tokens:null},
-          beforeDecision: async () => {
-            const account=await playerAccount(accountId);if(budgetReached(account.usage,account.limits))throw new BudgetExceeded();
-            await verifyLease();
-            if (env.RECALL_ENABLED === 'true' && (await workWait(reserveRecallDispatch(recallBudgetDatabase(), accountId, 'chat', `${id}:${operationId}:chat:${world.aiUsage?.totalCalls || 0}`, 1, {ownerMonthly:0,accountMonthly:0}, 'player'))).replayed) throw Error('付費請求結果不明，禁止重送。');
-            dispatchKey = await workWait(readModelKey(accountId, providerForMode(b.mode)));
-            await verifyLease();
-            traceWorld(trace, 'model-dispatch'); },
-          evaluateControlledFeelings: async(w,c,prepared,onUsage)=>{
-            const provider=providerForMode(b.mode),model=b.model!.trim();
-            const cost=beginCost(w.aiUsage!,provider,model,accountPlayer.prices.find(p=>p.provider===provider&&p.model===model),'feelings');
-            traceWorld(trace,'controlled-feelings-dispatch');
-            const dispatch=dispatchModel('feelings',w,c,provider,model,dispatchKey,{evidence:true,withinWorkDeadline:true});
-            return requestControlledFeelings(c,w.minute,prepared,{key:dispatchKey,provider,model},{signal:modelSignal(),requestId:`${operationId}:${c.id}:feelings:${crypto.randomUUID()}`,observer:dispatch.observer,fetcher:dispatch.fetcher,beforeDispatch:dispatch.beforeDispatch,onSettled:dispatch.onSettled,onUsage:dispatch.reportUsage(onUsage,cost),verifyCurrent:verifyLease});
-          },
-          decide: async (w, c, onUsage) => {
+          // 經模型任務 module 派送。
+          evaluateControlledFeelings: (w,c,prepared)=>runModelTask({
+            name:'feelings', kind:'feelings', actor:c, label:`${c.name}的感受評估`, service:{provider:providerForMode(b.mode),model:b.model!.trim()},
+            reservation:roundReservation, ...controlledFeelingsTask(c,w.minute,prepared),
+          }),
+          decide: async (w, c) => {
             adjudicationAttempt = undefined;
             const provider=providerForMode(b.mode);
-            const price=accountPlayer.prices.find(p=>p.provider===provider && p.model===b.model!.trim());
-            let reportCost=beginCost(w.aiUsage!,provider,b.model!.trim(),price);
-            let dispatch = 0;
-            const guard = async (kind: 'chat' | 'embedding' | 'index' | 'search', units: number) => {
+            // 這位人物在本回合的派送序號：回想服務、回想續答、格式修正與世界裁定共用。
+            let dispatch = 0, npcDispatches = 0;
+            const guard = async (kind: 'embedding' | 'index' | 'search', units: number) => {
               await verifyLease();
-              // Keep the same logical-round ledger captured by advanceActivities.
-              // A rolling-hour boundary may reset only the next round, not this guard.
-              if (kind === 'chat' && budgetReached((await playerAccount(accountId)).usage,(await playerAccount(accountId)).limits)) throw new BudgetExceeded();
               const reservationId = `${id}:${operationId}:${c.id}:${dispatch++}`;
-              if ((kind!=='chat'||env.RECALL_ENABLED==='true') && (await workWait(reserveRecallDispatch(recallBudgetDatabase(), accountId, kind, reservationId, units, kind === 'chat' ? {ownerMonthly:0,accountMonthly:0} : recallBudgetLimits(kind), kind === 'chat' ? 'player' : 'owner'))).replayed) throw Error('付費請求結果不明，禁止重送。');
+              if ((await workWait(reserveRecallDispatch(recallBudgetDatabase(), accountId, kind, reservationId, units, recallBudgetLimits(kind), 'owner'))).replayed) throw Error('付費請求結果不明，禁止重送。');
               await verifyLease();
               return reservationId;
             };
-            const npcDispatch=dispatchModel('npc',w,c,provider,b.model!.trim(),dispatchKey,{evidence:true,withinWorkDeadline:true});
-            const decision = await aiDecision(w, c, dispatchKey, b.model!.trim(), providerForMode(b.mode), npcDispatch.fetcher, npcDispatch.reportUsage(onUsage,tokens=>reportCost(tokens)), {
-              beforeDispatch:npcDispatch.beforeDispatch,
-              onSettled:npcDispatch.onSettled,
-              observer: npcDispatch.observer,
-              enabled: env.RECALL_ENABLED === 'true' && !w.acceptance,
-              verifyCurrent: verifyLease,
-              signal:modelSignal,
-              beforeContinuation: async () => {
-                await guard('chat', 1);
-                traceWorld(trace, 'model-continuation-dispatch');
-                const usage = w.aiUsage!;
-                usage.calls++; usage.totalCalls++; usage.unknownCalls++; usage.totalUnknownCalls++;
-                reportCost=beginCost(usage,provider,b.model!.trim(),price);
+            // 經模型任務 module 派送；回想續答與格式修正的迴圈都在 module 內，每次派送各自確認預算與租約、計次、計費、留實錄。
+            const decision = await runModelTask({
+              name:'npc', kind:'npc', actor:c, service:{provider,model:b.model!.trim()}, requestId:()=>crypto.randomUUID(),
+              // 第一次派送用回合內的派送序號；回想續答與格式修正用這位人物自己的序號。
+              reservation:()=>npcDispatches++?`${id}:${operationId}:${c.id}:${dispatch++}`:roundReservation(),
+              build:({key})=>{
+                dispatchKey=key;
+                return npcDecisionTask(w,c,key,b.model!.trim(),provider,{enabled:env.RECALL_ENABLED==='true'&&!w.acceptance,
+                  search:questions=>workWait(recallMemories({owner:id, character:c, snapshot:before, version, questions, workDeadline:workDeadline, guard}))});
               },
-              search: questions => workWait(recallMemories({owner:id, character:c, snapshot:before, version, questions, workDeadline:workDeadline, guard})),
             });
             decisionTrace?.step('npc-parsed',c.id,{action:decision.action,durationMinutes:decision.durationMinutes,timeIntent:decision.timeIntent,continueExisting:decision.continueExisting});
             if(decision.pursuitEvidence)decisionTrace?.step('npc-pursuit-selection',c.id,decision.pursuitEvidence,'model-self-report');
@@ -168,24 +155,11 @@ const advanceOperation = (): OperationHandler => ({
               const input={...buildAdjudicationInput(w,c,decision.action,!!routineOffer(w,c,decision.action)),...authorityForProposal(w,c,decision.action),durationMinutes:decision.durationMinutes,timeIntent:decision.timeIntent,routineOffer:routineOffer(w,c,decision.action),...(selection.reconfirming?{bodyConsequencesReconfirmation:true}:{})};
               // Freeze the exact input before effects mutate objects or permissions.
               const inputSnapshot=JSON.stringify(input);
-              // Each ask is its own budgeted, counted and traced dispatch.
-              const askAdjudication=async(repair?:AdjudicationRepair)=>{
-                await guard('chat',1);
-                const usage=w.aiUsage!;usage.calls++;usage.totalCalls++;usage.unknownCalls++;usage.totalUnknownCalls++;
-                const cost=beginCost(usage,config.provider,config.model,accountPlayer.prices.find(p=>p.provider===config.provider&&p.model===config.model),'adjudication');
-                const adjudicationDispatch=dispatchModel('adjudication',w,c,config.provider,config.model,key,{evidence:true,withinWorkDeadline:false});
-                const reply=await requestAdjudication(input, {key,provider:config.provider,model:config.model}, routineCandidateSchema, {signal:modelSignal(),requestId:`${operationId}:${c.id}:adjudication:${crypto.randomUUID()}`,observer:adjudicationDispatch.observer,fetcher:adjudicationDispatch.fetcher,beforeDispatch:adjudicationDispatch.beforeDispatch,onSettled:adjudicationDispatch.onSettled,onUsage:adjudicationDispatch.reportUsage(onUsage,cost)},repair);
-                await verifyLease();
-                return reply;
-              };
-              let raw=await askAdjudication();
-              // One repair turn for a candidate the pure format check refuses. Nothing has been
-              // bound or changed yet; a second refusal fails the round as before.
-              const formatError=formatRepairEnabled()?adjudicationFormatError(raw,w,c,decision.action):undefined;
-              if(formatError){
-                decisionTrace?.step('adjudication-format-retry',c.id,{message:formatError});
-                raw=await askAdjudication({raw,error:formatError});
-              }
+              // 經模型任務 module 派送；格式修正的迴圈在 module 內。判定只做純格式檢查，還沒有綁定或改動任何東西。
+              let raw:string;
+              try{raw=await runModelTask({name:'adjudication',actor:c,label:`世界裁定（${c.name}的行動）`,reservation:()=>`${id}:${operationId}:${c.id}:${dispatch++}`,...adjudicationTask(input,routineCandidateSchema,reply=>adjudicationFormatError(reply,w,c,decision.action),message=>decisionTrace?.step('adjudication-format-retry',c.id,{message}))});}
+              // 到最後仍不合契約的候選照舊交給下面的解讀，由它回報失敗並留下失敗收據。
+              catch(error){if(!(error instanceof ReplyRefused))throw error;await verifyLease();raw=error.reply;}
               adjudicationAttempt={actorId:c.id,input:inputSnapshot,raw,secrets:[key,dispatchKey],stage:'parse'};
               try{decision.freeCandidate=resolveRoutineCandidate(raw,w,c,decision.action,decision.durationMinutes,b.minutes,decision.timeIntent?.maxMinutes,data=>decisionTrace?.step('rule-selection',c.id,data),parsed=>{decisionTrace?.step('parsed-candidate',c.id,{candidate:parsed,explanationRecorded:!!parsed.explanation});if(parsed.explanation)decisionTrace?.step('adjudication-explanation',c.id,parsed.explanation,'model-self-report');});}
               catch(error){throw new EffectValidationError(error instanceof Error?error.message:'裁定候選格式無效。',{reason:'candidate_format'});}
@@ -217,7 +191,7 @@ const advanceOperation = (): OperationHandler => ({
   },
 });
 
-/** 需要派送模型的準備工作（第 0 回合備料、AI 整理開局、人物數值判讀、AI 補人物欄位，以及舊的城市導入）。 */
+/** 製作工作（開局備料、AI 開局整理、補路建議、人物卡判讀、人物欄位補寫，以及舊的場所初始化與開局關係整理）：都經模型任務 module 派送。 */
 const setupOperation = (flags: Pick<OperationHandler, 'accountWorkspace' | 'largeBody' | 'privateEvidence'> = {}) => (): OperationHandler => {
   // 這次操作在各檢查時點之間保留的狀態。
   const state: {
@@ -280,95 +254,65 @@ const setupOperation = (flags: Pick<OperationHandler, 'accountWorkspace' | 'larg
     }
       state.openingPreview = openingPreview;
     },
-    accepted({ b, world, version }) {
-      const { preparingResources } = state;
-    if(preparingResources){
-      if(b.expectedVersion!==version)return respond({error:'世界已變更，請重新讀取後再準備物資。',operationSettled:true},409);
-      try{validateOpeningResourceRequest(world,b.resourceRequest);}catch(error){return respond({error:(error as Error).message,operationSettled:true},409);}
-    }
+    // 使用者輸入與世界前提的檢查都在受理前：不合規定就不派送、不佔用操作身分（#418 第 1 類）。
+    async accepted({ b, accountId, world, version }) {
+    if(state.preparingResources&&b.expectedVersion!==version)return respond({error:'世界已變更，請重新讀取後再準備物資。',operationSettled:true},409);
+    const blocked=state.preparingResources?resourcesBlock(world,b.resourceRequest):state.arrangement&&await arrangementBlock(accountId,world,state.arrangement);
+    if(blocked)return respond({error:blocked.error,...(blocked.status===409?{operationSettled:true}:{})},blocked.status);
     },
     async run(ctx): Promise<OperationOutcome> {
-      const { b, accountId, id, operationId, world, accountPlayer, trace, verifyLease, workWait, modelSignal, dispatchModel } = ctx;
-      let failure: Error | undefined;
-      let generatedCharacter: Awaited<ReturnType<typeof generateCharacterFields>> | undefined;
-      let suggestedOpening: Awaited<ReturnType<typeof suggestOpeningRelationships>> | undefined;
-      let finalizedCity: Awaited<ReturnType<typeof initializeCity>> | undefined;
+      const { b, accountId, operationId, world, workWait } = ctx, runModelTask = ctx.modelTasks();
       const { arrangingOpening, assessingCard, preparingResources, initializingCity, arrangement, assessingDraft, openingDescription, characterGeneration, city, openingPreview } = state;
+      let failure: Error | undefined, work: SetupWork = preparingResources ? 'opening-resources' : arrangingOpening ? 'opening-arrangement' : assessingCard ? 'card-assessment' : characterGeneration ? 'character-generation' : initializingCity ? 'initialize-city' : 'opening-relationships';
+      let generatedCharacter: NonNullable<typeof state.characterGeneration>['fields'] | undefined;
+      let suggestedOpening: CityDraft | undefined, finalizedCity: CityDraft | undefined;
       let finalizationPreview: typeof openingPreview;
       try {
-        const config = world.adjudication!;
-        const usage = world.aiUsage = currentUsage(world);
-        const price = accountPlayer.prices.find(value => value.provider === config.provider && value.model === config.model);
-        const runSetup = async <T,>(task:string, invoke:(service:ModelService,options:Parameters<typeof requestModel>[3])=>Promise<T>) => {
-          if (budgetReached((await playerAccount(accountId)).usage, (await playerAccount(accountId)).limits)) throw new BudgetExceeded();
-          await verifyLease();
-          if (env.RECALL_ENABLED === 'true' && (await workWait(reserveRecallDispatch(
-            recallBudgetDatabase(), accountId, 'chat', id + ':' + operationId + ':' + task, 1, { ownerMonthly: 0, accountMonthly: 0 }, 'player',
-          ))).replayed) throw Error('付費請求結果不明，禁止重送。');
-          const key = await workWait(readModelKey(accountId, config.provider));
-          await verifyLease();
-          let reportCost: ReturnType<typeof beginCost> | undefined;
-          const dispatch = dispatchModel('adjudication', world, undefined, config.provider, config.model, key, { evidence: false, withinWorkDeadline: false, forward: (url, init) => {
-            traceWorld(trace, 'model-dispatch');
-            usage.calls++; usage.totalCalls++; usage.unknownCalls++; usage.totalUnknownCalls++;
-            reportCost = beginCost(usage, config.provider, config.model, price, 'adjudication');
-            return fetch(url, init);
-          } });
-          const result = await invoke({ ...config, key }, {
-            signal: modelSignal(),
-            onSettled: dispatch.onSettled,
-            requestId: operationId + ':' + task,
-            observer: dispatch.observer,
-            beforeDispatch: dispatch.beforeDispatch,
-            fetcher: dispatch.fetcher,
-            onUsage: dispatch.reportUsage(tokens => accountUsage(usage, tokens), tokens => reportCost?.(tokens)),
-          });
-          await verifyLease();
-          return result;
-        };
         if(preparingResources){
           const prepared=structuredClone(world);
-          await runSetup('opening-resources',(service,options)=>prepareOpeningResources(prepared,b.resourceRequest as string,service,options));
+          applyOpeningResources(prepared,await runModelTask({name:'opening-resources',build:({key})=>openingResourcesTask(prepared,b.resourceRequest as string,key)}));
           world.supplies=prepared.supplies;world.objects=prepared.objects;
           world.routinePlaces=prepared.routinePlaces;world.openingResources=prepared.openingResources;
         } else if(arrangingOpening&&arrangement){
           const requested=JSON.parse(arrangement.request) as ArrangementRequest;
           const snapshot=JSON.parse(arrangement.snapshot) as OpeningDraft;
           let city=snapshot.body.city;
-          if(requested.purpose==='resources'){
+          if(requested.purpose==='resources'){work='arrange-resources';
             const {world:candidate}=await prepareCity(accountId,city,world,snapshot.sources);
             if(!candidate)throw Error('請先完成起點與物資配置。');
             delete candidate.openingResources;
-            const addition=await runSetup('opening-resources',(service,options)=>suggestOpeningResources(candidate,requested.resourceRequest??'',service,options));
+            const addition=await runModelTask({name:'opening-resources',build:({key})=>openingResourcesTask(candidate,requested.resourceRequest??'',key)});
             const plan=mapResourceActors(addition,id=>{
               const source=candidate.characters.find(actor=>actor.id===id)?.profileSource?.id;
-              if(!source)throw Error('物資指定了未選人物。');
+              if(!source)throw unbound('物資指定了未選人物。');
               return source;
             });
             city={...city,resourcePlan:{supplies:[...city.resourcePlan?.supplies??[],...plan.supplies],
               furnishingGrants:[...city.resourcePlan?.furnishingGrants??[],...plan.furnishingGrants.filter(row=>!city.resourcePlan?.furnishingGrants.some(old=>old.objectId===row.objectId))],unavailable:plan.unavailable}};
             await workWait(storeArrangementResult(accountId,arrangement.draft_id,operationId,cityDraftSchema.parse(city)));
-          }else if(requested.repairOf){
+          }else if(requested.repairOf){work='opening-road-repair';
             const source=await workWait(readArrangement(accountId,arrangement.draft_id,requested.repairOf.operationId));
             if(!source?.result||source.revision!==requested.repairOf.version)throw Error('補路依據已變更。');
             const proposal=storedArrangementResult(source);
             const frozen=openingRepairSource(JSON.parse(source.snapshot),snapshot,proposal.city);
-            const city=await runSetup('opening-road-repair',(service,options)=>repairOpeningRoads(frozen,service,options));
+            const city=await runModelTask({name:'opening-road-repair',build:({key})=>openingRoadRepairTask(frozen,key)});
             await workWait(storeArrangementResult(accountId,arrangement.draft_id,operationId,city,proposal));
           }else{
-            const result=await runSetup('opening-arrangement',(service,options)=>arrangeOpening(snapshot,service,options,requested));
+            const result=await runModelTask({name:'opening-arrangement',build:({key})=>openingArrangementTask(snapshot,requested,key)});
             await workWait(storeArrangementResult(accountId,arrangement.draft_id,operationId,result.city,{roomItems:result.roomItems}));
           }
         } else if (assessingCard && assessingDraft) {
-          const assessment = await runSetup('card-assessment',(service,options)=>assessCharacterCard(assessingDraft,service,options));
+          // 判讀結果刻意不給使用者看：私有決策實錄只留收據。
+          const assessment = await runModelTask({name:'card-assessment',receiptOnly:true,build:({key})=>cardAssessmentTask(assessingDraft,key)});
           await workWait(saveCardAssessment(accountId,assessingDraft.id,operationId,assessment));
         } else if (characterGeneration) {
-          generatedCharacter = await runSetup('character-generation',(service,options)=>generateCharacterFields(characterGeneration,service,options));
+          generatedCharacter = await runModelTask({name:'character-generation',build:({key})=>characterGenerationTask(characterGeneration,key)});
         } else if (openingPreview && city?.success) {
           const draft = city.data;
           if (initializingCity) {
+            // 回覆的檢查在 initializeCity 內逐步進行；這裡只負責派送。
             finalizedCity = await initializeCity(draft,openingPreview,(task,messages,schema)=>
-              runSetup(task,(service,options)=>requestModel(service,messages,schema,{...options,maxOutputTokens:4096})));
+              runModelTask({name:task,messages,contract:schema,maxOutputTokens:4096,judge:text=>({valid:true,value:text})}));
             const validated = cityDraftSchema.safeParse(finalizedCity);
             if (!validated.success) throw Error('場所定稿超出城市容量。');
             const {preview} = await workWait(prepareCity(accountId,validated.data,world));
@@ -376,11 +320,11 @@ const setupOperation = (flags: Pick<OperationHandler, 'accountWorkspace' | 'larg
             finalizationPreview = preview;
           } else if (openingDescription !== undefined) {
             const preview = openingPreview;
-            suggestedOpening = await runSetup('opening-relationships',(service,options)=>suggestOpeningRelationships(draft,preview,openingDescription,service,options));
+            suggestedOpening = await runModelTask({name:'opening-relationships',build:({key})=>openingRelationshipsTask(draft,preview,openingDescription,key)});
           }
         }
       } catch (error) {
-        failure = error instanceof BudgetExceeded || error instanceof CharacterTemplateValidationError ? error : Error(preparingResources ? '日常物資未能完整確認，尚未新增物資；原世界與回合已保留。' : assessingCard ? '人物背景未能判讀，尚未形成數值，原文字已保留。' : characterGeneration ? '人物草稿未能生成，原設定已保留。' : initializingCity ? '場所未能定稿，原設定已保留。' : '開局關聯未能整理，原設定已保留。');
+        failure = setupFailure(error, work);
       }
       return { failure, extras: { ...(generatedCharacter ? { generatedCharacter } : {}), ...(suggestedOpening ? { suggestedOpening } : {}), ...(finalizedCity ? { finalizedCity, preview:finalizationPreview } : {}) } };
     },
@@ -535,6 +479,7 @@ const interveneOperation = (): OperationHandler => ({
   },
 });
 
+// Shown in timeout messages so the player can tell which setup call went quiet.
 export const hostOperations: OperationTable = {
   'set-model-key': modelKeyOperation,
   'clear-model-key': modelKeyOperation,

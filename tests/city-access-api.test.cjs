@@ -15,7 +15,7 @@ const { fixtureDecision } = require('./pursuit-fixture.cjs');
 const {installHistoricalCity}=require('./historical-city-fixture.cjs');
 const origin = 'https://test.invalid';
 const send = (api, body) => api.POST(new Request(origin, {
-  method: 'POST', headers: { origin, 'X-World-Time-Policy': 'round-v1' }, body: JSON.stringify(api === route ? originalWorldInput(api === scenes ? {id:crypto.randomUUID(),version:0,...body} : body, 'test-owner') : originalAccountInput(api === scenes ? {id:crypto.randomUUID(),version:0,...body} : body, 'account-operations:test-owner')),
+  method: 'POST', headers: { origin, 'X-World-Time-Policy': 'round-v2' }, body: JSON.stringify(api === route ? originalWorldInput(api === scenes ? {id:crypto.randomUUID(),version:0,...body} : body, 'test-owner') : originalAccountInput(api === scenes ? {id:crypto.randomUUID(),version:0,...body} : body, 'account-operations:test-owner')),
 }));
 const operationId = () => Date.now() + ':' + crypto.randomUUID();
 const response = async (result, status) => {
@@ -103,8 +103,9 @@ test('historical city compatibility: entry permission uses the actual place and 
     return Response.json({usage:{prompt_tokens:10,completion_tokens:5},choices:[{message:{content:JSON.stringify(action)}}]});
   };
   try {
-    // New choices begin forward; complete the fifteen-minute movement before judging a new room proposal.
-    for(let step=0;step<5;step++){
+    // New choices begin forward; the room move takes one five-minute step, then the new room proposal is judged.
+    // Three steps stay inside the default twelve-call budget now that a denied proposal is retried every step.
+    for(let step=0;step<3;step++){
     await response(await send(route, { operation:'advance', worldContext:world.contextId, operationId:operationId(), mode:'openai', model:'gpt-6.1-sol', minutes:5,timeContract:'five-minute-v1' }), 200);
     }
   } finally {

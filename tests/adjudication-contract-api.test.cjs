@@ -25,7 +25,7 @@ test('the world API sends the centralized free contract and executes only after 
  const {POST,GET}=load('route'),store=load('store');
  const w=seedWorld();w.characters=[w.characters[0],w.characters.find(c=>c.id==='owner')];w.characters[1].control={mode:'taken-over'};w.adjudication={provider:'openai',model:'gpt-6-luna'};
  w.supplies=[{id:'meal',label:'餐點',region:'kris-home-main',remaining:1,owner:'cass',knownTo:['cass'],allowedTo:['cass'],kind:'food',initialState:{}}];
- store.install(w);const request=body=>new Request('https://test.invalid/api/world',{method:'POST',headers:{origin:'https://test.invalid','X-World-Time-Policy':'round-v1'},body:JSON.stringify(originalWorldInput({operationId:`${Date.now()}:${crypto.randomUUID()}`,mode:'demo',...body}, 'test-owner'))});
+ store.install(w);const request=body=>new Request('https://test.invalid/api/world',{method:'POST',headers:{origin:'https://test.invalid','X-World-Time-Policy':'round-v2'},body:JSON.stringify(originalWorldInput({operationId:`${Date.now()}:${crypto.randomUUID()}`,mode:'demo',...body}, 'test-owner'))});
  const original=global.fetch;let captured;
  global.fetch=async(_url,init)=>{
   const body=JSON.parse(init.body),input=JSON.parse(body.messages[1].content);
@@ -63,7 +63,7 @@ const cafeWaterReplies = require('./fixtures/cafe-water-adjudications.json');
 test('the spare-cup adjudication distinguishes an observable object from one the owner can physically reach', async t => {
  const {adjudication:raw} = require(process.env.QUIET_HOURS_ROUND_THIRTEEN_REPLIES || './fixtures/cafe-round-thirteen-replies.json');
  const {authorityForProposal,commitFreeAction,commitActivityPhase} = load('world-effects');
- const {buildAdjudicationInput,requestAdjudication} = load('adjudication');
+ const {buildAdjudicationInput} = load('adjudication'), {requestAdjudication} = require('../tooling/verification/direct-model-entries.cjs')(load);
  const {parseAdjudicationCandidate,routineCandidateSchema} = load('adjudication-contract');
  const {probeCurrent} = load('perception');
  const region = 'place:place-1:room:storeroom', id = 'place:place-1:object:spare-cups';
@@ -159,7 +159,7 @@ test('a malformed activity identity is still rejected on an accepted ordinary ca
 });
 
 test('the adjudicator receives explicit null identity examples for both non-accepted statuses', async () => {
- const {buildAdjudicationInput, requestAdjudication} = load('adjudication');
+ const {buildAdjudicationInput} = load('adjudication'), {requestAdjudication} = require('../tooling/verification/direct-model-entries.cjs')(load);
  const {routineCandidateSchema} = load('adjudication-contract');
  const world = seedWorld();
  const input = buildAdjudicationInput(world, world.characters[0], {type:'propose',target:'dispenser',content:'裝水喝',purpose:'解渴'});

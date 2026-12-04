@@ -2,7 +2,7 @@ import { type ModelProvider } from './model-providers';
 import { readDecisionTrace } from './decision-traces';
 import { database } from './store';
 import { accountUsage, budgetReached, BudgetExceeded, currentUsage, defaultLimits, validBudgetLimits, type BudgetLimits, type TokenUsage } from './activities';
-import { beginCost, savePrice, type ModelPrice, type PriceInput } from './costs';
+import { beginCost, savePrice, type DispatchKind, type ModelPrice, type PriceInput } from './costs';
 import { emptyUsageReceipt, mergePaid, paidDelta, type UsageReceipt } from './usage-recovery';
 import type { AIUsage, World } from './world';
 import { roundLeaseMs } from './round-time-policy';
@@ -137,7 +137,7 @@ export function playerBilling(owner:string,storageOwner:string,operationId:strin
   const operationUsage=structuredClone(initialUsage);
   let pending:string|undefined,sent=false;
   async function finish(){if(pending&&!sent){await settle(previous=>empty(previous.windowStartedAt),'cancelled');return;}if(pending){await database().prepare("UPDATE player_dispatches SET phase='unknown',pending_until=0 WHERE owner=? AND storage_owner=? AND request_id=? AND phase='pending'").bind(owner,storageOwner,pending).run();pending=undefined;}}
-  const beforeDispatch=(provider:ModelProvider,model:string,task:'npc'|'adjudication'|'feelings')=>async(requestId:string|undefined,signal:AbortSignal)=>{
+  const beforeDispatch=(provider:ModelProvider,model:string,task:DispatchKind)=>async(requestId:string|undefined,signal:AbortSignal)=>{
     if(!requestId)throw Error('帳號模型派送缺少原請求身分。');
     signal.throwIfAborted();
     sent=false;
@@ -165,10 +165,11 @@ export function playerBilling(owner:string,storageOwner:string,operationId:strin
     }
     throw Object.assign(Error('帳號正在處理另一個模型請求；本次未派送，請等待原操作完成後核對。'),{code:'account_budget_busy'});
   };
-  const fetcher=(forward:typeof fetch=fetch):typeof fetch=>(url,init)=>{init?.signal?.throwIfAborted();sent=true;return forward(url,init);};
+  /** 請求實際送出時呼叫：之後這筆派送結束而沒有用量回報時，視為結果不明而不是取消。 */
+  const markSent=()=>{sent=true;};
   async function settle(desiredFor:(previous:AIUsage)=>AIUsage,phase:'known'|'cancelled'){if(!pending)throw Error('找不到原帳號模型派送。');await settleAccountDispatch(owner,storageOwner,pending,desiredFor,phase);pending=undefined;}
   const report=(tokens:TokenUsage)=>{operationUsage.inputTokens+=tokens.inputTokens;operationUsage.outputTokens+=tokens.outputTokens;return settle(previous=>knownDispatchUsage(previous,tokens),'known');};
-  return {beforeDispatch,fetcher,report,finish};
+  return {beforeDispatch,markSent,report,finish};
 }
 
 /** Keep world-local diagnostics faithful without making them the account authority. */

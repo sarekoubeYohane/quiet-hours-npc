@@ -8,12 +8,15 @@ const path = require('node:path');
 const fromBuild = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, `${name}.cjs`));
 const { seedWorld, record, resolve } = fromBuild('world');
 const { advanceActivities, currentUsage, canContinue, BudgetExceeded } = fromBuild('activities');
-const { aiDecision } = fromBuild('models');
+const { aiDecision } = require('../tooling/verification/direct-model-entries.cjs')(fromBuild);
 const { learnHabit, habitViews, habitsForDecision, habitStrength } = fromBuild('habits');
 const { POST } = fromBuild('route');
 const store = fromBuild('store');
 const options = (decide, extras = {}) => ({ minutes: 15, mode: 'openai', modelKey: 'openai:test', limits: { calls: 120, tokens: 500000 }, decide, ...extras });
-const restful = async (w, c, usage) => { usage({ inputTokens: 100, outputTokens: 20 }); return { action: { type: 'rest' }, durationMinutes: 90 }; };
+// #417：decide 不再收到用量回報的 callback；計次與用量回報由 callback 本身（正式路徑是模型任務 module）負責。
+const restful = async () => ({ action: { type: 'rest' }, durationMinutes: 90 });
+// 模擬模型任務 module 在請求送出時的計次。
+const counted = world => { const usage = world.aiUsage; usage.calls++; usage.totalCalls++; usage.unknownCalls++; usage.totalUnknownCalls++; };
 
 const worldWithAdjudication = require('./fixtures/ai-world.cjs')(seedWorld);
 const learnStartedHabit = (world, character, action, from) => { resolve(world, character, action); learnHabit(world, character, action, from); };
@@ -65,7 +68,7 @@ test('a watched departure interrupts an activity and changing models invalidates
 
 test('budget prevents new requests, survives a reload, and resets its hourly window', async () => {
   const world = worldWithAdjudication(); const now = Date.now(); let calls = 0;
-  const opts = options(async (...args) => { calls++; return restful(...args); }, { now, limits: { calls: 4, tokens: 30000 } });
+  const opts = options(async (...args) => { calls++; counted(args[0]); return restful(...args); }, { now, limits: { calls: 4, tokens: 30000 } });
   await advanceActivities(world, opts);
   const reloaded = JSON.parse(JSON.stringify(world));
   await assert.rejects(advanceActivities(reloaded, opts), BudgetExceeded);
@@ -78,8 +81,8 @@ test('API failure rolls back a partial round but persists attempts and reported 
   const world = worldWithAdjudication(); store.install(world); const originalFetch = global.fetch; let calls = 0;
   global.fetch = async (_fixtureUrl,_fixtureInit) => ++calls === 1 ? Response.json({ usage: { prompt_tokens: 100, completion_tokens: 20 }, choices: [{ message: { content: JSON.stringify(fixtureDecision(JSON.parse(JSON.parse(_fixtureInit.body).messages[1].content),{ type: 'rest', target: '', content: '', mood: '平靜', durationMinutes: 90, intents: [] })) } }] }) : new Response('', { status: 429 });
   try {
-    await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v1' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'set-model-key', mode: 'openai', key: 'unit-test-key' }, 'test-owner')) }));
-    const response = await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v1' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'advance', minutes: 15, mode: 'openai', model: 'gpt-6-luna' }, 'test-owner')) }));
+    await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v2' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'set-model-key', mode: 'openai', key: 'unit-test-key' }, 'test-owner')) }));
+    const response = await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v2' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'advance', minutes: 15, mode: 'openai', model: 'gpt-6-luna' }, 'test-owner')) }));
     assert.equal(response.status, 502);
     const saved = store.snapshot();
     assert.equal(saved.minute, world.minute); assert.equal(saved.turn, 0);
@@ -93,10 +96,10 @@ test('API failure rolls back a partial round but persists attempts and reported 
 test('API persists a completed round and rejects origin mismatch before requesting AI', async () => {
   store.install(worldWithAdjudication()); const originalFetch = global.fetch; let calls = 0;
   global.fetch = async (_fixtureUrl,_fixtureInit) => { calls++; return Response.json({ usage: { prompt_tokens: 10, completion_tokens: 5 }, choices: [{ message: { content: JSON.stringify(fixtureDecision(JSON.parse(JSON.parse(_fixtureInit.body).messages[1].content),{ type: 'rest', target: '', content: '', mood: '', durationMinutes: 90, intents: [] })) } }] }); };
-  const request = origin => new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin, 'X-World-Time-Policy':'round-v1' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'advance', minutes: 15, mode: 'openai', model: 'gpt-6-luna', limits: { calls: 4, tokens: 30000 } }, 'test-owner')) });
+  const request = origin => new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin, 'X-World-Time-Policy':'round-v2' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'advance', minutes: 15, mode: 'openai', model: 'gpt-6-luna', limits: { calls: 4, tokens: 30000 } }, 'test-owner')) });
   try {
-    await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v1' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'set-model-key', mode: 'openai', key: 'unit-test-key' }, 'test-owner')) }));
-    await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v1' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'set-budget', mode: 'openai', limits: { calls: 4, tokens: 30000 } }, 'test-owner')) }));
+    await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v2' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'set-model-key', mode: 'openai', key: 'unit-test-key' }, 'test-owner')) }));
+    await POST(new Request('https://test.invalid/api/world', { method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v2' }, body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation: 'set-budget', mode: 'openai', limits: { calls: 4, tokens: 30000 } }, 'test-owner')) }));
     assert.equal((await POST(request('https://other.invalid'))).status, 403); assert.equal(calls, 0);
     const first = await POST(request('https://test.invalid')); assert.equal(first.status, 200);
     assert.equal((await first.json()).limitReached, true); assert.equal(store.snapshot().turn, 1);

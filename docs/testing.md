@@ -41,7 +41,7 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 1. `tests/run-activities.mjs`：約 120 個經世界 API 的整合測試。
 2. `tests/run-auth.mjs`：登入、模型 Key、重置。
-3. `node --test`：人物、場景、開局、存檔、模型設定等較新的 route（`.mjs`）。
+3. `node --test`：人物、場景、開局、存檔、模型設定等較新的 route（`.mjs`），以及模型傳輸的守門檢查 `tests/model-transport-boundary.test.mjs`（#420）：掃 `lib/`、`app/`、`components/` 的原始碼，模型任務 module 以外出現 `requestModel`、`streamingTransport`、引用模型傳輸 interface 或腳本模型，或 handler 碰到派送接線就失敗。新增合法的呼叫者時要改這個檔的白名單。
 4. `node --test`：真 workerd 的登入與 Key 測試、migration 守門，以及一個實驗檢查。
 5. `tooling/experiments/pursuit-runner-228.test.mjs`：獨立一段，因為它會暫時改動再還原本機原始碼。不要與其他測試並行。
 
@@ -73,6 +73,8 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 **模型與亂數**：測試把 `global.fetch` 換成固定回應，`Math.random` 也會被換掉以控制骰值。`tooling/verification/no-network.mjs` 會讓任何非 loopback 的請求直接失敗並印出 `[test-network-denied]`。測試不會發出付費請求。
 
+已改走模型任務 module 的派送點（全部製作工作、世界裁定、接管後感受與 NPC 自主決策）可以改用腳本模型：`load('scripted-model').scriptedModel(script)` 經 world route `POST` 的第二個參數 `{ modelTransport }` 帶入，腳本直接回傳「這項模型任務回覆什麼」，不必寫供應商的回應格式。範例見 `tests/model-task-opening-resources-api.test.cjs`。製作工作的派送前檢查與失敗訊息（#418）見 `tests/model-task-setup-work-checks-api.test.cjs`：腳本回傳字串就是「不是 JSON 的回覆」，腳本拋錯就是傳輸失敗。製作工作的格式修正（#419）見 `tests/model-task-setup-work-repair-api.test.cjs`：以 `globalThis.__FORMAT_REPAIR__='1'` 開啟格式修正（用完要刪掉），腳本依第幾次派送回覆；重問那次的最後一則 user 訊息是修正說明，所以 `dispatch.input` 是修正說明而不是原輸入，原輸入要從第一次派送取。人物卡判讀與開局整理要先有草稿 route 建立的待恢復紀錄：`tests/model-task-setup-work-api.test.cjs` 以 `store.failNextOperationRead()` 讓草稿 route 第一次在受理前失敗，再以同一操作身分經 world route `?workspace=account` 帶腳本模型送出，最後重打草稿 route 回放結果。帶了腳本模型的請求，NPC 自主決策、世界裁定與接管後感受都由腳本回覆，腳本以 `dispatch.task`（`npc`、`adjudication`、`feelings`）分辨；沒帶腳本模型的請求照舊經 `fetch`，替換 `global.fetch` 的既有測試不受影響。範例：接管後感受見 `tests/model-task-controlled-feelings-api.test.cjs`（含啟用回想時預先登記派送預留的做法），世界裁定見 `tests/model-task-adjudication-api.test.cjs`，NPC 自主決策的格式修正與回想續答見 `tests/model-task-npc-decision-api.test.cjs`（回想服務的 embedding 不是模型任務，仍要替換 `fetch`）。
+
 ## 檔名慣例
 
 | 檔名 | 內容 |
@@ -86,7 +88,7 @@ node --import ./tooling/verification/no-network.mjs --test tests/<name>.test.mjs
 
 檔名不一定等於模組名，例如 `d100-api.test.cjs` 測的是 `lib/action-checks.ts`。
 
-`tests/` 會 import `tooling/verification/` 內的數個模組，搬動 tooling 會影響測試。`.cjs` 與 `.mjs` 都不在 typecheck 範圍內。
+`tests/` 會 import `tooling/verification/` 內的數個模組，搬動 tooling 會影響測試。其中 `direct-model-entries.cjs` 提供不經模型任務 module、直接呼叫模型傳輸的 `aiDecision`、`requestAdjudication`、`prepareOpeningResources`、`askOnce`（#420 從 `lib/` 搬出）：`require('../tooling/verification/direct-model-entries.cjs')(load)`，`load` 是測試自己載入轉譯後 `lib/` 模組的函式。它只給直接驗證任務內容與請求本文的既有測試與 `tooling/` 腳本用，新測試一律經 route 與腳本模型。`.cjs` 與 `.mjs` 都不在 typecheck 範圍內。
 
 ## CI
 

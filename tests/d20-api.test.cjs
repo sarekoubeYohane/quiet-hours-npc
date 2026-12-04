@@ -12,7 +12,7 @@ const store = fromBuild('store');
 
 function request(operation, extra = {}) {
   return new Request('https://test.invalid/api/world', {
-    method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v1' },
+    method: 'POST', headers: { origin: 'https://test.invalid', 'X-World-Time-Policy':'round-v2' },
     body: JSON.stringify(originalWorldInput({ operationId: `${Date.now()}:${crypto.randomUUID()}`, operation, mode: 'demo', minutes: 15, ...extra }, 'test-owner')),
   });
 }
@@ -188,7 +188,7 @@ test('an unchanged method cannot farm fresh rolls, but studying a real reference
 test('the NPC decision input sees the experienced outcome but not the private roll, DC or observer-only project record', async () => {
   const { world } = await tryCraft(1);
   const owner = world.characters.find(c => c.id === 'owner');
-  const { aiDecision } = fromBuild('models');
+  const { aiDecision } = require('../tooling/verification/direct-model-entries.cjs')(fromBuild);
   let payload;
   const fakeFetch = async (url, options) => {
     payload = JSON.parse(options.body);
