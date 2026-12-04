@@ -56,15 +56,21 @@ export const sceneTemplateSave = sceneTemplateDraft.extend({
 
 export const sharedSceneTemplates: readonly SceneTemplate[] = [{
   id: 'default-residence',
-  version: 1,
+  version: 2,
   shared: true,
   name: '住宅',
   note: '',
+  access: { building: 'residents', rooms: {} },
   rooms: [{ id: 'living-room', name: '客廳' }, { id: 'bedroom', name: '臥室' }],
   connections: [{ id: 'bedroom-door', name: '臥室門', rooms: ['living-room', 'bedroom'] }],
   objects: [
     { id: 'bed', name: '床', roomId: 'bedroom', state: {} },
     { id: 'table', name: '小桌', roomId: 'living-room', state: {} },
     { id: 'lamp', name: '台燈', roomId: 'living-room', state: { 電源: '關閉' } },
+    { id: 'sofa', name: '沙發', roomId: 'living-room', state: {} },
+    { id: 'tv', name: '電視', roomId: 'living-room', state: { 電源: '關閉' } },
+    { id: 'bookcase', name: '書架', roomId: 'living-room', state: {} },
+    { id: 'wardrobe', name: '衣櫃', roomId: 'bedroom', state: {} },
+    { id: 'nightstand', name: '床頭櫃', roomId: 'bedroom', state: {} },
   ],
 }, ...builtInSceneTemplates, ...exampleSceneTemplates];

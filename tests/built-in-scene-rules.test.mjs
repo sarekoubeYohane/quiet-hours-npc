@@ -6,7 +6,6 @@ import { objectRuleViolations } from './support/scene-object-rules.mjs';
 // 尚未補齊陳設的既有內建範本（#443）。各自的票完成時從這裡移除；
 // 清單裡的範本一旦符合原則，下面的測試會失敗，提醒把它移出清單。
 const pendingObjectRules = {
- 'default-residence': '住宅：#445 補陳設',
  'example-kris-home': 'Kris 的住處：#448 補陳設',
  'example-vera-home': 'Vera 的房間：#448 補陳設',
  'example-cafe': '街角咖啡館：#448 補陳設',

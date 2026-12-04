@@ -5,6 +5,8 @@ import { builtInSceneFixture } from './support/built-in-scene-fixture.mjs';
 // 用內建範本開局再讀回的對照表（#443）。每張內建場景的票各自加列。
 const expected = [
  { 範本: '公寓套房', 房間數: 2, 件數: 9 },
+ { 範本: '住宅', 房間數: 2, 件數: 8 },
+ { 範本: '家庭住宅', 房間數: 5, 件數: 18 },
 ];
 
 for (const row of expected) test(`用「${row.範本}」開局，讀回 ${row.房間數} 個房間與 ${row.件數} 件陳設`, async () => {
@@ -66,8 +68,8 @@ test('同一個內建範本可以在一座城市用多次，每次是獨立的�
  } finally { f.close(); }
 });
 
-async function apartmentCity(f, place = {}) {
- const scene = await f.builtIn('公寓套房'), cafe = await f.builtIn('街角咖啡館');
+async function apartmentCity(f, place = {}, sceneName = '公寓套房') {
+ const scene = await f.builtIn(sceneName), cafe = await f.builtIn('街角咖啡館');
  const [lin, mei] = await f.formCards(['小林', '阿美']);
  return {
   places: [{ id: 'flat', templateId: scene.id, version: scene.version, name: '小林的套房', ...place }, { id: 'cafe', templateId: cafe.id, version: cafe.version, name: '巷口咖啡館' }],
@@ -85,6 +87,56 @@ test('公寓套房預設只有住戶進得去：住戶可以進入，非住戶�
   const flat = f.placeIn(world, '小林的套房');
   assert.deepEqual(f.mayEnter(world, '小林', flat), [true, true, true], '住戶可以進入整棟、房間與浴室');
   assert.deepEqual(f.mayEnter(world, '阿美', flat), [false, false, false], '非住戶沒有進入許可');
+ } finally { f.close(); }
+});
+
+for (const sceneName of ['家庭住宅', '住宅']) test(sceneName + '的開關、房門與住戶許可', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const world = await f.open(await apartmentCity(f, {}, sceneName));
+  const place = f.placeIn(world, '小林的套房');
+  assert.ok(f.mayEnter(world, '小林', place).every(Boolean));
+  assert.ok(f.mayEnter(world, '阿美', place).every(allowed => !allowed));
+  const expectedStates = sceneName === '家庭住宅' ? { 電視: { 電源: '關閉' }, 瓦斯爐: { 爐火: '關閉' } } : { 電視: { 電源: '關閉' }, 台燈: { 電源: '關閉' } };
+  assert.deepEqual(Object.fromEntries(place.objects.filter(object => Object.keys(object.state).length).map(object => [object.label, object.state])), expectedStates);
+  const living = place.rooms.find(room => room.name === '客廳');
+  assert.ok(living);
+  assert.deepEqual(place.doors.flatMap(door => {
+   assert.equal(door.state, 'open');
+   assert.ok(door.regions.includes(living.id));
+   return door.regions.filter(id => id !== living.id);
+  }).sort(), place.rooms.filter(room => room !== living).map(room => room.id).sort());
+  assert.equal(new Set(place.objects.map(object => object.label)).size, place.objects.length);
+ } finally { f.close(); }
+});
+
+test('改版前草稿保留住宅第一版的三件陳設；確認與讀回存檔仍是原內容', async () => {
+ const f = await builtInSceneFixture();
+ try {
+  const card = await f.exampleCard('Kris');
+  const original = { id: 'default-residence', version: 1, shared: true, name: '住宅', note: '',
+   rooms: [{ id: 'living-room', name: '客廳' }, { id: 'bedroom', name: '臥室' }],
+   connections: [{ id: 'bedroom-door', name: '臥室門', rooms: ['living-room', 'bedroom'] }],
+   objects: [{ id: 'bed', name: '床', roomId: 'bedroom', state: {} }, { id: 'table', name: '小桌', roomId: 'living-room', state: {} }, { id: 'lamp', name: '台燈', roomId: 'living-room', state: { 電源: '關閉' } }] };
+  const id = crypto.randomUUID(), body = { name: '第一版開局', description: '', step: 3, city: {
+   places: [{ id: 'home', name: '舊宅', templateId: original.id, version: 1 }],
+   characters: [{ templateId: card.id, version: card.version, placeId: 'home', roomId: 'living-room' }],
+  } };
+  // v1 的保存格式；後續從草稿 API 續作，重新預覽並以存檔 API 確認。
+  f.db.prepare('INSERT INTO opening_drafts (owner,id,version,body,sources,candidate,last_request) VALUES (?,?,?,?,?,?,?)')
+   .run(f.context.owner, id, 1, JSON.stringify(body), JSON.stringify({ cards: [card], scenes: [original] }), '{"preview":{"issues":[]}}', '{}');
+  const loaded = await f.apiRequest('/api/opening-drafts?id=' + id);
+  assert.equal(loaded.status, 200);
+  const revised = loaded.body.draft.body;
+  revised.city.places[0].name = '原來的住處';
+  revised.step = 4;
+  const ready = await f.apiRequest('/api/opening-drafts', { id, version: 1, body: revised });
+  assert.equal(ready.status, 200, JSON.stringify(ready.body));
+  assert.deepEqual(ready.body.preview.issues, []);
+  const saved = await f.apiRequest('/api/saves', { id: crypto.randomUUID(), draftId: id, draftVersion: ready.body.draft.version });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const read = await f.worldRequest(undefined, saved.body.save.id);
+  assert.deepEqual(f.placeIn(read.body.world, '原來的住處').objects.map(object => object.label).sort(), ['床', '小桌', '台燈'].sort());
  } finally { f.close(); }
 });
 
