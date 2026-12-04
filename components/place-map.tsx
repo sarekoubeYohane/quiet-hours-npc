@@ -7,6 +7,7 @@ import { floorArt, wallArt, type FloorArt, type WallArt } from '@/lib/scene-asse
 import type { World } from '@/lib/world';
 import { PixelSprite } from './pixel-sprite';
 import { PlaceItem } from './place-item';
+import PlaceMapViewport from './place-map-viewport';
 
 // 場所的俯視圖（#438、#439、#451）：房間、物件與人物都是 DOM 元素，位置全部來自場所配置的投影。
 // 房間有登記素材時地板與矮牆用素材清單的圖，沒有就由樣式畫出通用的地板與矮牆。
@@ -27,7 +28,7 @@ export default function PlaceMap({ world, layout, selected, onSelect }: {
   world: World; layout: PlaceLayout; selected: string; onSelect: (id: string) => void;
 }) {
   const size = cellBox({ x: 0, y: 0, w: layout.cols, h: layout.rows });
-  return <div className="place-map-viewport">
+  return <PlaceMapViewport width={size.width} height={size.height}>
     <div className="place-map" data-place-map style={{ width: size.width, height: size.height }}>
       {layout.rooms.map((room, index) => {
         const box = cellBox(room), floor = floorArt(room.floor), wall = wallArt(room.wall);
@@ -65,5 +66,5 @@ export default function PlaceMap({ world, layout, selected, onSelect }: {
         </button>;
       })}
     </div>
-  </div>;
+  </PlaceMapViewport>;
 }

@@ -35,7 +35,7 @@ export default function PlaceScene({ world, selected, onSelect }: { world: World
           {views.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
         </div>
       </div>
-      {view === 'map' ? <PlaceMap world={world} layout={layout} selected={selected} onSelect={onSelect}/>
+      {view === 'map' ? <PlaceMap key={place.id} world={world} layout={layout} selected={selected} onSelect={onSelect}/>
         : <div className="city-scene-objects" aria-label="場所文字物件">
           {layout.rooms.map(room => {
             const occupants = layout.characters.filter(cell => cell.roomId === room.id)

@@ -157,3 +157,16 @@ test('a legacy world without a city still shows the fixed base map', async () =>
     assert.equal(document.querySelector('[aria-label="場所檢視方式"]'), null);
   } finally { await ui.close(); }
 });
+
+test('overview centers and fits both wide and tall places, including on a narrow phone', () => {
+  const { fitMap } = build('map-camera');
+  for (const [width, height, viewportWidth, viewportHeight] of [[1200, 400, 220, 350], [300, 1400, 500, 250], [100, 80, 700, 400]]) {
+    const camera = fitMap({ width, height }, { width: viewportWidth, height: viewportHeight });
+    assert.ok(camera.scale > 0 && camera.scale <= 1);
+    assert.ok(camera.x >= 0 && camera.y >= 0);
+    assert.ok(camera.x + width * camera.scale <= viewportWidth + 0.01);
+    assert.ok(camera.y + height * camera.scale <= viewportHeight + 0.01);
+    assert.ok(Math.abs(2 * camera.x + width * camera.scale - viewportWidth) < 0.01);
+    assert.ok(Math.abs(2 * camera.y + height * camera.scale - viewportHeight) < 0.01);
+  }
+});
