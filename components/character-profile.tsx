@@ -5,14 +5,14 @@ import PursuitsAnalysis from './pursuits-analysis';
 import PhoneMapReads from './phone-map-reads';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { assetsForCharacter } from '@/lib/character-assets';
+import { useCharacterAssets } from './character-appearance';
 import type { Character, World } from '@/lib/world';
 import { worldLocations, worldRegions } from '@/lib/world-configuration';
 import { regionOf } from '@/lib/perception';
 
 export default function CharacterProfile({world,character,onBack,onInteract,onAnalysis,onAdoptAttributes,disabled}:{onAdoptAttributes?:(setup:CharacterSetup)=>Promise<boolean>;disabled?:boolean;world:World;character:Character;onBack:()=>void;onInteract:()=>void;onAnalysis:()=>void}) {
  const [failed,setFailed]=useState(false);
- const asset=assetsForCharacter(character.id,character.profileSource?.id);
+ const asset=useCharacterAssets(character.id,character.profileSource?.id);
  return <section className="character-profile panel" aria-label="人物檔案">
   <div className="profile-toolbar"><Button variant="outline" onClick={onBack}>返回觀察</Button><span>人物檔案</span></div>
   <div className="profile-layout"><div className="profile-visual" style={{borderColor:character.color}}>

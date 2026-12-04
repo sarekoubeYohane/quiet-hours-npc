@@ -256,7 +256,8 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個場景範本；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
 | `character-card-world.ts` | 把人物卡套到世界的 `Character` |
 | `character-attributes.ts` | 舊制四屬性（v1，1 到 5 級） |
-| `character-assets.ts` | 角色素材路徑，來源是 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId)` 先用世界角色 ID 查，再用人物卡 ID（`profileSource.id`）查，範例卡再經 `exampleCardAssetKeys` 對回 `cass`／`vera`／`kris`／`owner`；`PixelSprite` 與人物檔案都走這裡，都沒有就顯示人物顏色與名字首字 |
+| `character-assets.ts` | 角色素材路徑來自 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId, appearanceKey)` 優先採用選定的人物圖，再依世界角色 ID、人物卡 ID 或範例卡對照查圖。未知角色顯示人物顏色與名字首字。 |
+| 自訂人物卡的選圖 | 數值形成後可將選填的 `appearanceKey` 與配點一併保存，完成卡會固定兩者。開局選卡頁直接讀卡，觀察頁以 `observationSave(owner,id)` 讀該局原始開局中的選圖，透過 `components/character-appearance.tsx` 依 `profileSource.id` 對應角色。世界建構只複製角色設定和數值，開局 AI 的輸入會移除選圖欄位。 |
 | `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates` 共五個：住宅、`built-in-scenes.ts` 的公寓套房、`example-content.ts` 的三個範例場景） |
 | `built-in-scenes.ts` | #443 新增的內建場景範本，純資料：房間、連接、陳設與進入限制預設。目前只有公寓套房（`apartment-studio`，兩間房、九件陳設、建築限本場所住戶）。物件代號是穩定的，素材依代號對應（#451） |
 | `city-draft.ts` | 開局配置的純型別（`CityDraft`、`CityPreview`）與上限 |

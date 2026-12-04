@@ -3,6 +3,7 @@ import { database } from './store';
 import type { World } from './world';
 import type { CityMapPosition } from './city-map-positions';
 import { cityLocationId } from './world-configuration';
+import type { CardAppearance } from './character-cards';
 
 export type WorldSave = { id:string; name:string; createdAt:number; turn:number; minute:number; version:number; originalOpeningAvailable:boolean;savedFrom?:{id:string;name:string;version:number;turn:number;minute:number} };
 export type SaveBinding = { accountOwner:string; storageOwner:string; saveId:string|null; accountWorkspace:boolean };
@@ -24,16 +25,19 @@ export async function listWorldSaves(owner:string):Promise<WorldSave[]> {
     turn:world.turn,minute:world.minute,version:row.version,originalOpeningAvailable:row.original_opening!==null,...(row.saved_from?{savedFrom:JSON.parse(row.saved_from)}:{})};});
 }
 
-/** 開局簡圖是存檔的觀察資料。只取該帳號選定一局的座標，不交給主持執行層。 */
+/** 從該帳號選定一局的原始開局讀簡圖座標與人物圖，交給觀察畫面。 */
 export async function observationSave(owner: string, id: string) {
   const row = await database().prepare(`SELECT s.name, s.original_opening IS NOT NULL AS can_restart,
-    CASE WHEN json_valid(s.original_opening) THEN json_extract(s.original_opening,'$.body.mapPositions') END AS positions
+    CASE WHEN json_valid(s.original_opening) THEN json_extract(s.original_opening,'$.body.mapPositions') END AS positions,
+    (SELECT json_group_object(json_extract(c.value,'$.id'),json_extract(c.value,'$.appearanceKey'))
+      FROM json_each(CASE WHEN json_valid(s.original_opening) THEN s.original_opening END,'$.sources.cards') c
+      WHERE json_type(c.value,'$.appearanceKey')='text') AS looks
     FROM world_saves s JOIN worlds w ON w.owner=s.storage_owner WHERE s.owner=? AND s.id=?`)
-    .bind(owner, id).first<{ name: string; can_restart: number; positions: string | null }>();
+    .bind(owner, id).first<{ name: string; can_restart: number; positions: string | null; looks: string }>();
   if (!row) return;
   const positions = row.positions ? JSON.parse(row.positions) as CityMapPosition[] : [];
   return { id, name: row.name, originalOpeningAvailable: !!row.can_restart,
-    mapPositions: positions.map(p => ({ ...p, placeId: cityLocationId(p.placeId) })) };
+    mapPositions: positions.map(p => ({ ...p, placeId: cityLocationId(p.placeId) })), cardAppearances: JSON.parse(row.looks) as Record<string, CardAppearance> };
 }
 
 /** The account workspace: the operation ledger for paid model work that belongs to no world save. */
