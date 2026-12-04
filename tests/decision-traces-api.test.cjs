@@ -67,7 +67,8 @@ test('archive enforces count, total bytes and single-record limits through world
    if(kind==='bytes')assert.ok(index.retention.evicted>0);
    if(kind==='record'){
     const trace=(await(await GET(new Request('https://test.invalid/api/world?operationScope=test-owner&operationId='+encodeURIComponent(index.records[0].operationId)))).json()).decisionTrace;
-    assert.equal(trace.gap,'single-record-limit');assert.ok(trace.omittedOriginalBytes>1024*1024);assert.deepEqual(trace.gaps,['single-record-limit']);
+    // #382：超限時分層省略。接管沒有派送，只拿掉回合結束的世界就降到上限以下，不是骨架。
+    assert.equal(trace.gap,undefined);assert.ok(trace.omittedOriginalBytes>1024*1024);assert.deepEqual(trace.gaps,['result-and-actor-history-omitted']);assert.equal(trace.result,undefined);assert.ok(Buffer.byteLength(JSON.stringify(trace))<=1024*1024);
    }
   }finally{s.restore();}
  }

@@ -60,7 +60,7 @@
 以既有API／模型替身／SQLite的實際serialized bytes量測：routine-v2 NPC請求26,088／回覆342、裁定請求89,636／回覆2,728 bytes；world-v3 NPC請求26,088／回覆306、裁定請求89,600／回覆10,180 bytes。這些是合成fixture，含真實生成的schema/prompt，不是10/22原事件。單一2dispatch的body已約120KB，64KiB必要投影不足以保存。因此本輪選定單筆1MiB、每owner世界64筆及16MiB雙上限。這容納一般2dispatch及較多角色操作的保守倍數，但不是一小時保證。
 
 - 上限以完整JSON的UTF-8 bytes計數；SQLite CHECK驗證單筆bytes值，INSERT／UPDATE trigger在同一statement transaction依created_at／rowid最舊優先淘汰，達任一上限即淘汰。所有context共享owner總上限，不能透過反覆進出驗收繞過；淘汰累計metadata每owner一行。
-- 單筆超過1MiB時，不靜默截斷成完整件；改存帶`single-record-limit`、原始bytes數及有界派送／已知用量的缺口骨架。列表、詳情可見缺口。無按日數到期。
+- 單筆超過1MiB時，不靜默截斷成完整件。依序省略每筆派送的世界快照（`world-snapshots-omitted`）、請求本文（`request-bodies-omitted`）、回合結束的世界快照與人物回饋中的記憶／觀察／短期經歷（`result-and-actor-history-omitted`），降到上限以下就停；只有真的少存了內容才在 `gaps` 標出該層。前三層保留模型回覆、候選原文、派送 failure、所有步驟與 `deployment`。仍超限才改存帶`single-record-limit`的缺口骨架：原始bytes數、有界派送收據／已知用量、所有步驟的種類與時間、`round-failure` 的白名單分類（error name、stage、validation reason）與 `deployment`，不附訊息原文。詳情頁以中文說明原始大小、上限與已省略的內容（#382，ADR 0004 的 2026-12-04 修訂）。無按日數到期。
 - 實錄在世界CAS確定成功後才標committed／rolled-back保存。世界及供應商呼叫與實錄不是單一交易；journal先放`pending / world-and-trace-are-separate-transactions`狀態，實錄寫入後補狀態。寫入失敗回`write-failed / trace-write-failed`，不能宣稱完整；世界原提交及精確重送不受影響。持續資料庫故障可使狀態補記本身也失敗，因此pending必須視為缺口而不是完整。
 - reset成功後清除owner舊實錄，再保存reset操作本身；清除失敗以trace-lifecycle-gap呈現。驗收場景進出保留舊context證據，在同一owner總容量下淘汰；當前context列表不把其他context混入。
 - 舊世界、舊操作及舊候選不回填內容。找不到實錄可能是舊版、淘汰、未捕獲或寫入失敗，不代表沒有派送。#92持久checkpoint、遲到／租約與故障崩潰窗口見下節。
@@ -98,7 +98,7 @@ world CAS衝突明示not-committed；throw-before經原pending確認未提交，
 
 configured但無法解密的未使用Key不應阻擋demo、直接控制或另一正常供應商。此時不猜測憑證明文，實錄切換credential-redaction-unavailable骨架：省略所有body、snapshot、steps原文、result、context與自由服務／角色標籤，僅保存安全操作／HTTP UUID、程式階段、outcome與有界已知用量。實際選用服務原有readModelKey驗證仍會照常停止不合法派送，診斷不替其放行。
 
-單筆1MiB限制亦在capture中生效：第一次跨界即按當時JSON bytes量測轉骨架，後續派送仍記機械收據／用量，但不繼續收集本文、世界snapshot或step原文。`omittedOriginalBytes`是首次超界值，不代表未知的最後原件總大小。metadata-only因憑證未知而不保存context，列表會在同owner當前查閱路徑併列此類骨架並明示場景未知；不因此替它補造context或放寬跨帳號權限。
+單筆1MiB限制亦在capture中生效：每個保存點量測當時JSON bytes，超界就逐層省略，已省略的層對後續派送與步驟同樣生效（之後的派送不再收集該層內容）。省略到骨架後不再量測，後續派送仍記機械收據／用量，步驟只記骨架分類。`omittedOriginalBytes`是首次超界值，不代表未知的最後原件總大小。metadata-only因憑證未知而不保存context，列表會在同owner當前查閱路徑併列此類骨架並明示場景未知；不因此替它補造context或放寬跨帳號權限。
 
 ### NPC 候選的安全驗證原因（#92，2026-10-24 窄切片）
 

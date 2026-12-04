@@ -1,7 +1,8 @@
 import { isCandidateFailureReason } from './model-adapter';
+import { traceRecordLimitBytes, traceSkeletonGap } from './decision-trace-omission';
 // Private observer archive. This module is deliberately not reachable from
 // World, recall, memory recovery or model-context construction.
-export const decisionTraceLimits = Object.freeze({ recordBytes: 1024 * 1024, records: 64, worldBytes: 16 * 1024 * 1024 });
+export const decisionTraceLimits = Object.freeze({ recordBytes: traceRecordLimitBytes, records: 64, worldBytes: 16 * 1024 * 1024 });
 
 export type DecisionTrace = {
   schemaVersion: 1;
@@ -26,6 +27,31 @@ export type TraceWriteResult =
 
 type TraceDatabase = Pick<D1Database, 'prepare'>;
 const encodedBytes = (body: string) => new TextEncoder().encode(body).byteLength;
+
+const shortText = (value: unknown, max = 64) => typeof value === 'string' && value.length <= max ? value : undefined;
+// 骨架裡的步驟只留種類、對象、來源、時間與程式產生的分類代碼，不附訊息原文或模型內容（ADR 0004）。
+// time-policy 是程式的時間包絡，不是對話內容，整筆保留。
+export function skeletonStep(step: unknown): Record<string, unknown> | undefined {
+  if (!step || typeof step !== 'object') return undefined;
+  const item = step as Record<string, unknown>;
+  const kind = shortText(item.kind);
+  if (!kind) return undefined;
+  const base = { kind, ...(shortText(item.actorId, 256) ? { actorId: item.actorId } : {}), ...(shortText(item.source) ? { source: item.source } : {}), ...(typeof item.at === 'number' ? { at: item.at } : {}) };
+  if (kind === 'time-policy' && item.source === 'program') return { ...base, data: item.data };
+  const data = item.data && typeof item.data === 'object' ? item.data as Record<string, unknown> : {};
+  const summary: Record<string, unknown> = { gap: traceSkeletonGap };
+  if (kind === 'round-failure') {
+    const validation = data.validation && typeof data.validation === 'object' ? data.validation as Record<string, unknown> : {};
+    const name = shortText(data.name), stage = shortText(data.stage), reason = shortText(validation.reason) ?? shortText(data.reason);
+    if (name && /^[A-Za-z]+$/.test(name)) summary.name = name;
+    if (stage) summary.stage = stage;
+    if (reason && /^[a-z0-9_-]+$/.test(reason)) summary.reason = reason;
+  }
+  return { ...base, data: summary };
+}
+const deploymentReceipt = (value: unknown) => value && typeof value === 'object'
+  ? Object.fromEntries(Object.entries(value).filter(([, item]) => shortText(item, 256) !== undefined))
+  : undefined;
 
 export function omitDecisionTraceContent(trace: DecisionTrace, reason: string, unknownCredentials = false, originalBytes?: number): DecisionTrace {
   // Identity and the last durable world outcome remain useful when the private
@@ -57,7 +83,8 @@ export function omitDecisionTraceContent(trace: DecisionTrace, reason: string, u
     dispatches: receipts, dispatchCount: trace.dispatches.length,
     // The finite round envelope is program metadata, not transcript content.
     gap: reason, gaps: [reason,...(Array.isArray(trace.gaps)?trace.gaps.filter((gap):gap is string=>typeof gap==='string'&&gap.length<=256).slice(0,16):[])],
-    steps: unknownCredentials?[]:Array.isArray(trace.steps)?trace.steps.filter(step=>step&&typeof step==='object'&&(step as {kind?:unknown}).kind==='time-policy'&&(step as {source?:unknown}).source==='program').slice(0,1):[], redacted: unknownCredentials||trace.redacted === true, omittedOriginalBytes: originalBytes,acceptedAt:trace.acceptedAt,checkpoints:trace.checkpoints,timePolicy:trace.timePolicy,accounting:trace.accounting,
+    steps: unknownCredentials?[]:Array.isArray(trace.steps)?trace.steps.slice(0,256).map(skeletonStep).filter(step=>step!==undefined):[],
+    deployment: unknownCredentials?undefined:deploymentReceipt(trace.deployment), redacted: unknownCredentials||trace.redacted === true, omittedOriginalBytes: originalBytes,acceptedAt:trace.acceptedAt,checkpoints:trace.checkpoints,timePolicy:trace.timePolicy,accounting:trace.accounting,
   };
 }
 
@@ -65,7 +92,7 @@ export async function saveDecisionTrace(db: TraceDatabase, owner: string, trace:
   try {
     let body = JSON.stringify(trace);
     const originalBytes = encodedBytes(body);
-    if (originalBytes > decisionTraceLimits.recordBytes) body = JSON.stringify(omitDecisionTraceContent(trace, 'single-record-limit', false, originalBytes));
+    if (originalBytes > decisionTraceLimits.recordBytes) body = JSON.stringify(omitDecisionTraceContent(trace, traceSkeletonGap, false, typeof trace.omittedOriginalBytes === 'number' ? trace.omittedOriginalBytes : originalBytes));
     // A same-ID request never replaces a different original request's evidence.
     // Eviction runs inside this SQLite statement via the migration's triggers;
     // a failed statement cannot leave an over-limit archive behind.
@@ -84,7 +111,7 @@ export async function saveDecisionTrace(db: TraceDatabase, owner: string, trace:
     // limit trigger. Confirm what remains durable before claiming capture.
     const saved = await readDecisionTrace(db, owner, trace.operationId);
     if (!saved) return { status: 'write-failed', gap: 'trace-write-failed' };
-    return { status: saved.gap === 'single-record-limit' ? 'omitted' : 'saved', trace: saved, bytes: encodedBytes(JSON.stringify(saved)) };
+    return { status: saved.gap === traceSkeletonGap ? 'omitted' : 'saved', trace: saved, bytes: encodedBytes(JSON.stringify(saved)) };
   } catch {
     // The caller puts this gap in the independent operation receipt. Never log
     // the private transcript or replace the world's commit/replay semantics.

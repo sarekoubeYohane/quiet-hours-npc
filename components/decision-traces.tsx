@@ -7,11 +7,12 @@ import type { CandidateFailureReason } from '@/lib/model-adapter';
 import { Button } from '@/components/ui/button';
 import { readWorldResponse } from '@/lib/world-response';
 import { providerReasoning } from '@/lib/provider-api';
+import { omittedByLimit, traceOmissionNotice } from '@/lib/decision-trace-omission';
 
 // Read-only observer view. These records never become part of World or NPC input.
 type Trace = {
   operationId:string; requestId:string; outcome:string; lastKnownStage:string;
-  baseVersion:number; resultVersion?:number; redacted:boolean; gaps:string[];
+  baseVersion:number; resultVersion?:number; redacted:boolean; gaps:string[]; gap?:string; omittedOriginalBytes?:number;
   dispatches:Array<{sequence:number;task:string;actorId:string;requestId:string;provider:string;model:string;
     startedAt:number;requestBody?:string;responseBody?:string;httpStatus?:number;stage:string;
     worldSnapshot?:unknown;rawCandidate?:unknown;parsedCandidate?:unknown;validation?:unknown;usage?:unknown;failure?:{kind:string;stage?:string;reason?:CandidateFailureReason;detail?:string};discarded?:boolean;lateUsage?:unknown}>;
@@ -90,6 +91,7 @@ export default function DecisionTraces({worldEndpoint='/api/world',operationId,l
       <p>操作：{shown.operationId}<br/>原請求：{shown.requestId}<br/>{outcomes[shown.outcome]||shown.outcome} · 最後已知階段：{shown.lastKnownStage}<br/>世界版本：{shown.baseVersion} → {shown.resultVersion??'未確認'}</p>
       <p>下列解析、效果及分支可能只是候選；世界是否提交以本操作提交狀態為準。</p>
       {shown.redacted&&<p>包含憑證遮蔽；顯示內容不是逐位元原件。</p>}
+      {traceOmissionNotice(shown)&&<p role="status" aria-label="單筆上限省略說明">{traceOmissionNotice(shown)}</p>}
       {(shown.gaps??[]).length>0&&<div role="status"><h3>資料缺口</h3><ul>{(shown.gaps??[]).map((gap,i)=><li key={i}>{gap}</li>)}</ul></div>}
       <h3>實際模型派送</h3>
       {!shown.dispatches.length&&<p>沒有已保存的模型派送。程式續做不會捏造模型呼叫。</p>}
@@ -100,9 +102,10 @@ export default function DecisionTraces({worldEndpoint='/api/world',operationId,l
         {dispatch.failure&&<p>技術故障：{dispatch.failure.kind}{dispatch.failure.stage?` · ${dispatch.failure.stage}`:''}。這不是模型對世界行動的正常否決。</p>}
         {dispatch.task==='npc'&&dispatch.failure&&['candidate-format','candidate-validation'].includes(dispatch.failure.kind)&&<p>安全驗證原因：{dispatch.failure.detail ?? (dispatch.failure.reason&&Object.hasOwn(candidateReasons,dispatch.failure.reason)?candidateReasons[dispatch.failure.reason]:'未記錄／未知；不推測舊候選原因')}。</p>}
         {dispatch.discarded&&<p>此回覆遲到或已失效，未交給世界執行；不代表候選或效果已提交。</p>}
-        {dispatch.requestBody===undefined?<p>當次請求本文未保存。</p>:<JsonDetails label={dispatch.stage==='dispatch-prepared'?'已準備的請求本文（派送狀態未知）':'實際送出的請求本文'} value={dispatch.requestBody}/>}
+        {dispatch.requestBody===undefined?<p>{omittedByLimit(shown,'requestBody')?'當次請求本文因單筆上限省略。':'當次請求本文未保存。'}</p>:<JsonDetails label={dispatch.stage==='dispatch-prepared'?'已準備的請求本文（派送狀態未知）':'實際送出的請求本文'} value={dispatch.requestBody}/>}
         {dispatch.responseBody===undefined?<p>當次回覆本文缺失；不推定模型沒有回覆。</p>:<JsonDetails label="實際收到的回覆本文" value={dispatch.responseBody}/>}
         {providerReasoning(dispatch.responseBody)!==undefined&&<JsonDetails label="模型思考過程（供應商回傳的模型自述；只給觀察者看，不進入角色記憶或世界）" value={providerReasoning(dispatch.responseBody)}/>}
+        {dispatch.worldSnapshot===undefined&&dispatch.actorId&&omittedByLimit(shown,'worldSnapshot')&&<p>當次世界快照因單筆上限省略。</p>}
         {dispatch.worldSnapshot!==undefined&&<JsonDetails label="當次權威世界快照（包含相關未變狀態；不代表 NPC 可知）" value={dispatch.worldSnapshot}/>}
         {dispatch.rawCandidate!==undefined&&<JsonDetails label="模型候選原文" value={dispatch.rawCandidate}/>}
         {dispatch.parsedCandidate!==undefined&&<JsonDetails label="解析候選（尚非提交證據）" value={dispatch.parsedCandidate}/>}
