@@ -1,12 +1,12 @@
 # 俯視場景素材工作規格
 
-現行工作文件。下列尺寸、佔格和方向均為暫定試拼基準。家具與人物的比例、浴室大小、高家具與矮牆交界、家具朝向等待站主選定。[試拼量測與觀察](https://github.com/sarekoubeYohane/quiet-hours-npc/issues/434#issuecomment-7408236903)
+現行工作文件。素材尺寸、佔格與朝向沿用第一批試拼基準。家具與人物的比例、高家具與矮牆交界、需要補畫的方向仍待站主選定。[試拼量測與觀察](https://github.com/sarekoubeYohane/quiet-hours-npc/issues/434#issuecomment-7408236903)
 
 ## 尺寸與定位
 
 | 項目 | 暫定基準 |
 | --- | --- |
-| 格子與房間 | 每格 48×48 CSS px，自動房間從 6×5 格開始，放不下時加高。 |
+| 格子與房間 | 目前每格 48×48 CSS px。編輯器提供小 4×4、中 6×5、大 9×7 及自訂（每邊 2–32 格）。未指定時從 6×5 開始，舊世界物件或人物放不下時自動加高。 |
 | 人物 | 48×96 站立圖，腳底基準線位於自頂端第 92 px。一人站一格。 |
 | 家具 | 1024×1024 PNG，第一批由 128×128 原生像素以最近鄰放大 8 倍。水平置中，不透明區域底邊對齊佔格底邊。佔格以家具底面的寬×深衡量，背板可以高過底面。 |
 | 家具寬度 | 一格寬約 48 原生像素，兩格寬約 96。第二批的小型物件試用 32。透明留白計入 PNG 尺寸。 |
@@ -19,7 +19,7 @@
 
 第一批位於 `public/scene-assets/batch-1/`，後續批次各用獨立資料夾。檔名用英文小寫底線，狀態圖用 `_on`、`_off`。程式以素材代號識別同一件家具，可在多份範本中共用。
 
-[場景素材清單](../../public/scene-assets/manifest.json) 的 `objects`、`floors`、`walls` 以代號索引。三類都登記 `src`（從網站根目錄起算）、`width`、`height`（輸出尺寸）、`scale`、`format` 和 `transparent`。家具另登記 `footprint.w/d`（格）、`blocking`、`baselineY`（由上向下量至不透明區域底邊的原生像素）。`states` 由上往下依 `state` 和選填的 `value` 比對並取 `src`，未命中用預設圖。例如燈的「電源／關閉」用關燈圖。牆另登記 `shownHeight`、`trimHeight`、`edgeColor`。人物登記方式見[人物素材規格](character-visual-assets.md)。
+[場景素材清單](../../public/scene-assets/manifest.json) 的 `objects`、`floors`、`walls` 以代號索引。`byKind` 可將執行中形成的物件種類對應到家具圖代號。現有九種圖均不適合已觀察到的茶、餐點與茶杯，正式對照因此保留空表。三類都登記 `src`（從網站根目錄起算）、`width`、`height`（輸出尺寸）、`scale`、`format` 和 `transparent`。家具另登記 `footprint.w/d`（格）、`blocking`、`baselineY`（由上向下量至不透明區域底邊的原生像素）。`states` 由上往下依 `state` 和選填的 `value` 比對並取 `src`，未命中用預設圖。例如燈的「電源／關閉」用關燈圖。牆另登記 `shownHeight`、`trimHeight`、`edgeColor`。人物登記方式見[人物素材規格](character-visual-assets.md)。
 
 ## 第一批逐張 prompt
 
