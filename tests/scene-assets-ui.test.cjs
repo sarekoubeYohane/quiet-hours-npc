@@ -336,3 +336,48 @@ test('changing only a scene layout produces the same opening arrangement model m
   draft.sources.scenes = [{ ...story, presentation }];
   assert.deepEqual(task(draft).messages, before);
 });
+
+test('with the same scripted decision an authored layout leaves every event and the resulting world identical', async t => {
+  const { prepareCity } = load('city-creation');
+  const { scriptedModel } = load('scripted-model');
+  const { fixtureDecision } = require('./pursuit-fixture.cjs');
+  const { GET, POST } = load('route');
+  const card = load('example-content').exampleCharacterCards[0];
+  const apartment = load('built-in-scenes').builtInSceneTemplates[0];
+  const draft = { places: [{ id: 'home', name: '家', templateId: apartment.id, version: apartment.version }],
+    characters: [{ templateId: card.id, version: card.version, placeId: 'home', roomId: 'studio' }] };
+  const seed = load('world').seedWorld();
+  const now = Date.now();
+  let identity = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(Math, 'random', () => .5);
+  t.mock.method(crypto, 'randomUUID', () => 'aaaaaaaa-bbbb-4ccc-8ddd-' + (++identity).toString(16).padStart(12, '0'));
+  async function run(template) {
+    identity = 0;
+    const { world, preview } = await prepareCity('test-owner', draft, seed, { scenes: [template], cards: [card] });
+    assert.ok(world, JSON.stringify(preview.issues));
+    world.adjudication = { provider: 'openai', model: 'gpt-6-luna' };
+    load('store').install(world);
+    const origin = 'https://test.invalid';
+    const scope = await (await GET(new Request(origin + '/api/world'))).json();
+    const model = scriptedModel(dispatch => ({ reply: fixtureDecision(JSON.parse(dispatch.messages[1].content), {
+      type: 'reflect', target: '', content: '我想一想。', mood: '好奇', durationMinutes: 15, intents: [], attentionConditions: [], memorySelections: [],
+    }), usage: { inputTokens: 30, outputTokens: 10 } }));
+    const post = async operation => {
+      const result = await POST(new Request(origin + '/api/world', { method: 'POST', headers: { origin, 'X-World-Time-Policy': 'round-v2' },
+        body: JSON.stringify({ operationScope: scope.operationScope, worldContext: world.contextId, mode: 'openai', model: 'gpt-6-luna',
+          operationId: now + ':' + crypto.randomUUID(), ...operation }) }), { modelTransport: model });
+      const body = await result.json();
+      assert.equal(result.status, 200, JSON.stringify(body.error));
+      return body;
+    };
+    await post({ operation: 'set-model-key', key: 'fixture' });
+    const result = await post({ operation: 'advance', minutes: 5, timeContract: 'five-minute-v1' });
+    assert.ok(model.dispatches.length && result.world.turn > world.turn);
+    return { messages: model.dispatches.map(dispatch => dispatch.messages), world: result.world };
+  }
+  const rendered = await run(apartment);
+  const plain = { ...apartment };
+  delete plain.presentation;
+  assert.deepEqual(rendered, await run(plain));
+});

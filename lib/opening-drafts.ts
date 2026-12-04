@@ -6,7 +6,7 @@ import { cityDraftSchema,prepareCity } from './city-creation';
 import { listCharacterCards } from './character-card-store';
 import { listSceneTemplates } from './scene-template-store';
 import type { CharacterCard } from './character-cards';
-import type { SceneTemplate } from './scene-templates';
+import { sceneForOpening, type SceneTemplate } from './scene-templates';
 import type { World } from './world';
 import type { CityPreview } from './city-draft';
 import { readSaveCreation,SaveAccessError } from './world-saves';
@@ -22,14 +22,17 @@ type Sources={cards:CharacterCard[];scenes:SceneTemplate[]};
 type Candidate={preview:CityPreview;world?:World};
 type Row={id:string;version:number;body:string;sources:string;candidate:string;last_request:string;finalized_save_id:string|null};
 export type OpeningDraft={id:string;version:number;body:Body;sources:Sources;finalizedSaveId?:string};
-const client=(row:Row):OpeningDraft=>({id:row.id,version:row.version,body:JSON.parse(row.body),sources:JSON.parse(row.sources),...(row.finalized_save_id?{finalizedSaveId:row.finalized_save_id}:{})});
+function openingSources(sources: Sources): Sources {
+ return { ...sources, scenes: sources.scenes.map(sceneForOpening) };
+}
+const client=(row:Row):OpeningDraft=>({id:row.id,version:row.version,body:JSON.parse(row.body),sources:openingSources(JSON.parse(row.sources)),...(row.finalized_save_id?{finalizedSaveId:row.finalized_save_id}:{})});
 async function rowFor(owner:string,id:string){return database().prepare('SELECT * FROM opening_drafts WHERE owner=? AND id=?').bind(owner,id).first<Row>();}
 export async function listOpeningDrafts(owner:string){const {results}=await database().prepare('SELECT * FROM opening_drafts WHERE owner=? AND finalized_save_id IS NULL ORDER BY rowid DESC').bind(owner).all<Row>();return results.map(row=>{const draft=client(row);return {id:draft.id,version:draft.version,name:draft.body.name,step:draft.body.step};});}
 export async function readOpeningDraft(owner:string,id:string){const row=await rowFor(owner,id);if(!row)throw new SaveAccessError('找不到這份開局草稿。',404);const arrangement=await latestArrangement(owner,id),previous=arrangement?.state==='failed'?await actionableArrangement(owner,id):undefined;return {draft:client(row),...JSON.parse(row.candidate) as Candidate,arrangement,previousArrangement:previous?.state==='complete'?previous:undefined};}
 async function selectedSources(owner:string,body:Body,old?:Sources):Promise<Sources>{
  const [cards,scenes]=await Promise.all([listCharacterCards(owner),listSceneTemplates(owner)]);
  const pick=<T extends {id:string;version:number}>(refs:{templateId:string;version:number}[],saved:T[],live:T[])=>refs.map(ref=>saved.find(item=>item.id===ref.templateId&&item.version===ref.version)??live.find(item=>item.id===ref.templateId&&item.version===ref.version)).filter((item):item is T=>!!item);
- return {cards:pick(body.city.characters,old?.cards??[],cards),scenes:pick(body.city.places,old?.scenes??[],scenes)};
+ return {cards:pick(body.city.characters,old?.cards??[],cards),scenes:pick(body.city.places,old?.scenes??[],scenes).map(sceneForOpening)};
 }
 async function prepareOpeningWrite(owner:string,input:z.infer<typeof openingInputSchema>,previous?:Row|null){
  let body:Body,sources:Sources;
@@ -39,7 +42,7 @@ async function prepareOpeningWrite(owner:string,input:z.infer<typeof openingInpu
   if(!original.original_opening)throw new SaveAccessError('這份舊存檔沒有原始開局，無法重新開始。',409);
   const snapshot=JSON.parse(original.original_opening) as {version:string;body:Body;sources:Sources};
   if(snapshot.version!=='opening-v1')throw new SaveAccessError('原始開局版本不可用。',409);
-  body={...snapshot.body,step:1};sources=snapshot.sources;
+  body={...snapshot.body,step:1};sources=openingSources(snapshot.sources);
  }else{body=input.body;sources=await selectedSources(owner,body,previous?JSON.parse(previous.sources):undefined);}
  const candidate:Candidate=previous&&JSON.stringify(JSON.parse(previous.body).city)===JSON.stringify(body.city)?JSON.parse(previous.candidate):await prepareCity(owner,body.city,{minute:1260,turn:0,characters:[],events:[],lastMode:'demo'},sources);
  if(body.city.characters.some(ref=>!sources.cards.some(card=>card.id===ref.templateId&&card.version===ref.version))){candidate.preview.issues.push('請選用已完成人物卡；文字範本及未形成草稿不能進入世界。');delete candidate.world;}
