@@ -75,6 +75,19 @@ try {
   await page.getByRole('combobox', { name: '觀看場所' }).selectOption('annex');
   await fit();
   assert.equal(await page.getByRole('button', { name: '縮小' }).isDisabled(), true);
+  // 從分析頁等隱藏的面板直接進場時，舊瀏覽器第一次量不到尺寸。切到觀察頁不會觸發 window.resize。
+  await page.setContent('<meta name="viewport" content="width=device-width"><section hidden><main></main></section>');
+  await page.addStyleTag({ content: css });
+  await page.evaluate(world => {
+    window.fixture = world;
+    Object.defineProperty(window, 'ResizeObserver', { configurable: true, value: undefined });
+  }, fixture.configuredWorld());
+  await page.addScriptTag({ content: outputFiles[0].text });
+  await map.waitFor({ state: 'attached' });
+  await page.evaluate(() => { document.querySelector('section[hidden]').hidden = false; });
+  await page.waitForFunction(() => document.querySelector('[data-place-map]').getBoundingClientRect().width > 100,
+    undefined, { timeout: 4000 });
+  assert.deepEqual(await fit(), initial, 'showing a previously hidden panel fits the map without a resize event');
   console.log(JSON.stringify({ viewport: box.width, initialWidth: initial.width, zoomedWidth: enlarged.width, pinchWidth: pinched.width, switchedTo: 'annex' }));
 } finally { await browser.close(); }
 

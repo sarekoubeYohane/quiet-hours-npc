@@ -29,8 +29,14 @@ export default function PlaceMapViewport({ width, height, children }: { width: n
     }
     measure();
     if (!window.ResizeObserver) {
+      // The observation panel may mount hidden on the analysis/profile page.
+      // Revealing its ancestor changes the available size without a window resize.
+      const visibility = new MutationObserver(measure);
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        visibility.observe(parent, { attributes: true, attributeFilter: ['hidden'] });
+      }
       window.addEventListener('resize', measure);
-      return () => window.removeEventListener('resize', measure);
+      return () => { visibility.disconnect(); window.removeEventListener('resize', measure); };
     }
     const observer = new window.ResizeObserver(measure);
     observer.observe(node);
