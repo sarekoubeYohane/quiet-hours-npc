@@ -78,6 +78,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 測試裡安排「這項模型任務回覆什麼」 | `lib/scripted-model.ts` 的 `scriptedModel`，經 world route `POST` 的第二個參數 `{ modelTransport }` 帶入；範例見 `tests/model-task-opening-resources-api.test.cjs`、`tests/model-task-setup-work-api.test.cjs`（後者示範經草稿 route 建立待恢復紀錄，再經 world route 帶腳本模型）、`tests/model-task-setup-work-checks-api.test.cjs`（製作工作的派送前檢查與失敗訊息）、`tests/model-task-setup-work-repair-api.test.cjs`（製作工作的格式修正）、`tests/model-task-adjudication-api.test.cjs`（推進回合的世界裁定）、`tests/model-task-npc-decision-api.test.cjs`（NPC 自主決策的格式修正與回想續答；回想服務的 embedding 仍替換 `fetch`）。帶了腳本模型時，那次請求的所有模型任務都由腳本回覆，腳本以 `dispatch.task`（`npc`、`adjudication`、`feelings` 或製作工作名稱）分辨 |
 | 決策追溯與操作證據 | `lib/decision-traces.ts`、`lib/decision-trace-capture.ts`、`lib/operation-evidence.ts` |
 | 觀察頁介面 | `components/world-app.tsx`；人物狀態卡在 `components/character-status-board.tsx`，回合紀錄在 `components/round-log.tsx` 與 `lib/observation-log.ts` |
+| 場所畫面 | `components/pixel-world.tsx` 的 `PixelWorld` 只剩舊版固定底圖；有城市設定的世界交給 `components/place-scene.tsx`（選場所、俯視圖與清單切換、門狀態、移動途中），俯視圖在 `components/place-map.tsx`，位置全部來自 `lib/place-layout.ts`。人物圖元件是 `components/pixel-sprite.tsx`。樣式在 `app/place-view.css`（由 `app/globals.css` 引入） |
 | 開局人物卡 | `components/opening-character-cards.tsx` 提供選人、頭像與能力／身體需求比較。 |
 | 開局起點的來源與採納 | `lib/opening-starts.ts` 按人物及場所實例保留玩家選定的場所、房間；`lib/opening-authoring.ts` 標記自動預填。 |
 | 核對開局與返回編輯 | `components/opening-review.tsx` 依本局人物、房間與道路顯示核對結果，記下原項的展開、焦點和捲動位置。 |
@@ -269,6 +270,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `opening-relationship-generation.ts` | 用模型從開局描述抽出住處、工作、關係 |
 | `opening-authoring.ts` | 瀏覽器端 helper：自動預填、把成品帶回開局草稿 |
 | `pixel-scene.ts` | 舊版固定地圖的座標與走位 |
+| `place-layout.ts` | 場所配置的純投影（#434、#438）：`placeLayout(world, placeId)` 只讀世界，算出俯視格子上的房間矩形與人物格子，同一個世界狀態結果固定；`cellBox` 是格子座標換成畫面位置的唯一換算處，`tileSize` 與房間預設格數是暫定值。只給畫面用，不寫回世界、不進 NPC 輸入 |
 
 ### 帳號、存檔、儲存
 
@@ -379,7 +381,7 @@ migration 編號是 0000–0008、0013–0020，沒有 0009–0012。`drizzle/me
 
 `components/world-app.tsx` 以 `page` 狀態切換觀察、分析、設定、人物檔案，面板大多用 `hidden` 屬性切換而不卸載，切頁不會重新載入世界。
 
-- **觀察**：`PixelWorld`（場所畫面）、`CharacterStatusBoard`（全員的心情、精神電量、四項需求）、`RoundLog`（誰做了什麼、擲骰與數值變化），以及寫在 `world-app.tsx` 內的角色近況與介入。時間列固定在頁面頂部。
+- **觀察**：`PixelWorld`（場所畫面；有城市設定時是 `PlaceScene` 的俯視圖，可切回清單）、`CharacterStatusBoard`（全員的心情、精神電量、四項需求）、`RoundLog`（誰做了什麼、擲骰與數值變化），以及寫在 `world-app.tsx` 內的角色近況與介入。時間列固定在頁面頂部。
 - **分析**：`CharacterAnalysis`（需求、追求、習慣、認知、關注）、`WorldAnalysis`（日常、檢定、感知）、用量與 `CostPanel`、`ForecastPanel`、`OperationEvidenceDetails`、`DecisionTraces`。
 - **設定**（`view=settings`）：有存檔的世界已不從導覽列進入，運行設定改由時間列的「運行設定」開啟，`AcceptanceSceneControls` 收在其中的「進階：驗收場景」；預算與單價連到帳號設定。沒有 `saveId` 的舊入口仍保留完整的設定分頁與 `BudgetControls`。
 - **人物檔案**：`CharacterProfile`。
