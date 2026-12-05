@@ -3,6 +3,7 @@ import '../tooling/verification/no-network.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {characterApiFixture} from './support/character-api-fixture.mjs';
+import {standingLooks} from './fixtures/standing-looks.mjs';
 async function fixture(){
  const base=await characterApiFixture(),{context,post}=base,{openings,drafts,form,cards,world,people,scenes,saves,fromTemplate,generation}=base.routes;
   async function createWorld(name,card) {
@@ -17,7 +18,7 @@ async function fixture(){
 
 const fields={name:'孟澄',appearance:'35歲，身高175公分',personality:'安靜',abilities:'沒有特殊設定',background:'河畔長大',initialMemories:'記得外公工作桌',beliefs:'重視承諾',preferences:'沒有特殊設定',directions:'修好老鐘',startLocation:''};
 const models={npc:{provider:'openai',model:'gpt-6-luna'},adjudication:{provider:'openai',model:'gpt-6.1-sol'}};
-test('四組人物圖都可存入自己的卡，選圖不變更數值、身分與世界內容',async()=>{
+test('八組人物圖都可存入草稿，完成卡保留選圖且不影響世界內容',async()=>{
  const f=await fixture(),oldFetch=globalThis.fetch;
  globalThis.fetch=async()=>Response.json({usage:{prompt_tokens:2,completion_tokens:2},choices:[{message:{content:'{"bonuses":[]}'}}]});
  try{
@@ -27,17 +28,26 @@ test('四組人物圖都可存入自己的卡，選圖不變更數值、身分�
   const values=current.formation.values;
   const change=appearanceKey=>f.form({action:'allocate',id:draft.id,version:current.version,values,appearanceKey});
   assert.equal((await change('unknown')).status,400);
-  for(const look of ['cass','vera','kris','owner',null,'vera']){
+  assert.equal(current.appearanceKey,undefined);
+  const finalLook='curly-blouson';
+  for(const look of ['cass','vera','kris','owner',...standingLooks,null,finalLook]){
    const saved=await change(look);
    assert.equal(saved.status,200,JSON.stringify(saved.body));
    current=saved.body.draft;
    assert.equal(current.appearanceKey,look??undefined);
    assert.deepEqual(current.formation.values,values);
   }
+  const oldClient=await f.form({action:'allocate',id:draft.id,version:current.version,values});
+  assert.equal(oldClient.status,200);
+  assert.equal(oldClient.body.draft.appearanceKey,finalLook);
+  assert.equal((await f.readDrafts()).body.drafts.find(item=>item.id===draft.id).appearanceKey,finalLook);
   const card=(await f.complete({id:draft.id,version:current.version})).body.card;
   assert.equal((await change('kris')).status,409);
-  assert.equal((await f.cards()).body.cards.find(c=>c.id===card.id).appearanceKey,'vera');
+  assert.equal((await f.cards()).body.cards.find(c=>c.id===card.id).appearanceKey,finalLook);
   const save=await f.createWorld('時計屋',card),world=(await f.worldRequest(undefined,save)).body.world;
+  const reopened=await f.post(f.routes.openings,{operationScope:f.context.owner,id:crypto.randomUUID(),version:0,restartSaveId:save},'/api/opening-drafts');
+  assert.equal(reopened.status,200,JSON.stringify(reopened.body));
+  assert.equal(reopened.body.draft.sources.cards.find(item=>item.id===card.id).appearanceKey,finalLook);
   assert.doesNotMatch(JSON.stringify(world),/appearanceKey/);
   assert.equal(world.characters[0].name,fields.name);
   assert.deepEqual(world.characters[0].attributes.values,values);

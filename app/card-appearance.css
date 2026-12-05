@@ -3,4 +3,6 @@
 .character-authoring .card-appearance-picker label:has(:checked) { border-color: #e3bd90; background: #34332e; }
 .character-authoring .card-appearance-picker input { width: auto; margin: 0; }
 .card-appearance-picker img, .card-look-initial { width: 40px; height: 40px; border-radius: .25rem; }
+.card-appearance-picker img.standing-thumbnail { width: 48px; height: 96px; }
+.card-appearance-picker .standing-thumbnail, .opening-portrait.standing-thumbnail { object-fit: contain; image-rendering: pixelated; }
 .card-look-initial { display: grid; place-items: center; background: #283447; }

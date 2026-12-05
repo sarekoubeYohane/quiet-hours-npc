@@ -1,7 +1,7 @@
 'use client';
 import { useEffect,useRef,useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { cardAttributeLabels,cardAttributeNames,validCardAllocation,cardAppearanceLabels,type CardAppearance,type CardValues } from '@/lib/character-cards';
+import { cardAttributeLabels,cardAttributeNames,validCardAllocation,cardAppearanceKeys,type CardAppearance,type CardValues } from '@/lib/character-cards';
 import { characterAssets } from '@/lib/character-assets';
 import type { CharacterDraft } from '@/lib/character-drafts';
 import { missingCharacterText } from '@/lib/character-drafts';
@@ -88,9 +88,14 @@ export default function CharacterFormationControls({draft,onPrepare,onSaved,onBu
     <div>
      <label><input type="radio" name={'look-'+draft.id} checked={!appearanceKey} onChange={()=>setSelectedLook(null)}/>
       <span className="card-look-initial" aria-hidden="true">{draft.fields.name?.slice(0,1)||'人'}</span>通用人形</label>
-     {(Object.keys(cardAppearanceLabels) as CardAppearance[]).map(look=><label key={look}>
-      <input type="radio" name={'look-'+draft.id} checked={appearanceKey===look} onChange={()=>setSelectedLook(look)}/>
-      <img src={characterAssets[look].avatar} alt="" width={40} height={40}/>{cardAppearanceLabels[look]}</label>)}
+     {cardAppearanceKeys.map(look=>{
+      const asset=characterAssets[look];
+      return <label key={look}>
+       <input type="radio" name={'look-'+draft.id} checked={appearanceKey===look} onChange={()=>setSelectedLook(look)}/>
+       <img src={asset.avatar ?? asset.pixel} className={asset.avatar ? undefined : 'standing-thumbnail'} alt=""/>
+       {asset.displayName}
+      </label>;
+     })}
     </div>
    </fieldset>
    <div className="grid gap-3 md:grid-cols-5">{cardAttributeNames.map(name=><label key={name}>{cardAttributeLabels[name]}<input aria-label={'配點'+cardAttributeLabels[name]} type="number" min={formed.minimums[name]} max={18} step={1} disabled={disabled||busy||!!draft.completedCard||!!rerollPending||confirmReroll} value={values?.[name]??''} onChange={event=>setAllocation(previous=>({...previous??formed.values,[name]:Number(event.target.value)}))}/><span className="hint">可調範圍 {formed.minimums[name]}–18</span></label>)}</div>

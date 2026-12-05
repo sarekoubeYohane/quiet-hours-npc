@@ -1,4 +1,5 @@
 import '../tooling/verification/no-network.mjs';
+import {standingLooks} from './fixtures/standing-looks.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
@@ -66,6 +67,29 @@ test('model setup saves models and key together; only the explicit continuation 
   assert.deepEqual(calls.map(value=>value.body.operation).filter(Boolean),['list-models','set-model-key','set-model-key']);
   assert.ok(calls.every(value=>value.body.accountScope==='account-operations:a'||value.body.operationScope==='account-operations:a'));
  }finally{await React.act(async()=>root.unmount());globalThis.fetch=originalFetch;await close();await window.happyDOM.abort();}
+});
+
+test('形成後的選圖提供通用人形、原有四組與四款可選的新站姿',async()=>{
+ const {Component,close}=await component('components/character-formation-controls.tsx');
+ const values={strength:12,endurance:12,dexterity:12,perception:12,appearance:12};
+ const draft={id:crypto.randomUUID(),version:2,fields:{name:'庭'},accountScope:'account-operations:a',formation:{
+  version:'character-card-v1',attributeVersion:2,values,initialTotal:60,minimums:values,capacity:70,needTraits:{hunger:1,thirst:1,sleep:1}
+ }};
+ const root=createRoot(document.body.appendChild(document.createElement('div')));
+ try{
+  await React.act(async()=>root.render(React.createElement(Component,{draft,onBusy(){},onModels(){},onSaved(){}})));
+  const radios=[...document.querySelectorAll('input[type=radio]')];
+  assert.equal(radios.length,9);
+  assert.match(radios.find(r=>r.checked).closest('label').textContent,/通用人形/);
+  for(const original of ['cass','vera','kris','owner']) assert.ok(document.querySelector('label img[src="/characters/'+original+'/avatar.webp"]'),original);
+  for(const look of standingLooks){
+   const image=document.querySelector('label img[src="/characters/'+look+'/idle.png"]');
+   assert.ok(image,look);
+   const option=image.closest('label').querySelector('input[type=radio]');
+   await React.act(async()=>option.click());
+   assert.ok(option.checked);
+  }
+ }finally{await React.act(async()=>root.unmount());await close();}
 });
 
 test('reroll asks before replacing allocation and resumes the same operation after reload',async()=>{
@@ -227,6 +251,9 @@ test('players inspect cards and compare the same tab without changing the party'
  const {Component,close}=await component('components/opening-wizard.tsx');
  const id=crypto.randomUUID(), scope='account-operations:a';
  const cards=['Cass','Vera','阿岑'].map((name,i)=>({id:['card-example-cass','card-example-vera','card-custom'][i],version:1,fields:{name},values:{strength:7,endurance:9,dexterity:14,perception:15,appearance:11},capacity:50,needTraits:{hunger:1,thirst:1,sleep:1}}));
+ for(const [index,look] of standingLooks.entries()){
+  cards.push({...cards[2],id:'custom-stand-'+index,appearanceKey:look,fields:{name:'自訂人物'+index}});
+ }
  const draft={id,version:1,body:{name:'我的草稿',description:'',step:1,city:{characters:[],places:[]}},sources:{cards:[],scenes:[]}};
  const originalFetch=globalThis.fetch;
  globalThis.fetch=async url=>Response.json(String(url).includes('character-cards')?{accountScope:scope,cards}:String(url).includes('scene-templates')?{accountScope:scope,templates:[]}:String(url).includes('id=')?{operationScope:'a',draft}:{operationScope:'a',drafts:[]});
@@ -237,6 +264,10 @@ test('players inspect cards and compare the same tab without changing the party'
   await click('查看 Cass 詳情');
   assert.equal(document.querySelectorAll('[role=meter][aria-valuemax="18"]').length,5);
   assert.ok(document.querySelector('img[alt="Cass 的人物圖"]'));
+  for(const [index,look] of standingLooks.entries()){
+   const option=document.querySelector('input[aria-label="加入 自訂人物'+index+'"]').closest('article');
+   assert.equal(option.querySelector('img')?.getAttribute('src'),'/characters/'+look+'/idle.png');
+  }
   assert.equal(document.querySelectorAll('input:checked').length,0);
   await click('身體需求');
   await click('查看 Vera 詳情');

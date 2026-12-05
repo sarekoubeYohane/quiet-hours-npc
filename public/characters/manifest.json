@@ -2,6 +2,7 @@
   "version": 1,
   "characters": {
     "cass": {
+      "displayName": "Cass",
       "master": {
         "src": "/characters/cass/master.webp",
         "width": 1024,
@@ -43,6 +44,7 @@
       "generatedPixel": "exec-9f2374df-cc04-4303-ae63-a6f425461421.png"
     },
     "vera": {
+      "displayName": "Vera",
       "master": {
         "src": "/characters/vera/master.webp",
         "width": 1024,
@@ -84,6 +86,7 @@
       "generatedPixel": "exec-3e89d64d-94c9-463a-8e68-d7d7a0fda4eb.png"
     },
     "kris": {
+      "displayName": "Kris",
       "master": {
         "src": "/characters/kris/master.webp",
         "width": 1024,
@@ -125,6 +128,7 @@
       "generatedPixel": "exec-4c9c060f-28e7-4390-8033-5bc89cc7b4e5.png"
     },
     "owner": {
+      "displayName": "店主",
       "master": {
         "src": "/characters/owner/master.webp",
         "width": 1024,
@@ -164,6 +168,82 @@
       "fallback": "initial",
       "generatedMaster": "exec-b8942434-52a7-417d-af42-50b1b69efb86.png",
       "generatedPixel": "exec-3c8cf6b6-be85-45f4-a13b-361f6dffd6b5.png"
+    },
+    "curly-blouson": {
+      "displayName": "捲髮短外套",
+      "pixel": {
+        "src": "/characters/curly-blouson/idle.png",
+        "width": 48,
+        "height": 96,
+        "format": "png",
+        "transparent": true,
+        "frames": 1,
+        "columns": 1,
+        "rows": 1,
+        "direction": "front-three-quarter",
+        "baselineY": 92,
+        "sampling": "nearest-neighbor",
+        "alpha": "binary"
+      },
+      "fallback": "initial",
+      "source": "GPT ImageGen；通用人物站姿（PR #482）"
+    },
+    "topknot-flared-skirt": {
+      "displayName": "髮髻傘裙",
+      "pixel": {
+        "src": "/characters/topknot-flared-skirt/idle.png",
+        "width": 48,
+        "height": 96,
+        "format": "png",
+        "transparent": true,
+        "frames": 1,
+        "columns": 1,
+        "rows": 1,
+        "direction": "front-three-quarter",
+        "baselineY": 92,
+        "sampling": "nearest-neighbor",
+        "alpha": "binary"
+      },
+      "fallback": "initial",
+      "source": "GPT ImageGen；通用人物站姿（PR #482）"
+    },
+    "silver-longcoat": {
+      "displayName": "銀髮長大衣",
+      "pixel": {
+        "src": "/characters/silver-longcoat/idle.png",
+        "width": 48,
+        "height": 96,
+        "format": "png",
+        "transparent": true,
+        "frames": 1,
+        "columns": 1,
+        "rows": 1,
+        "direction": "front-three-quarter",
+        "baselineY": 92,
+        "sampling": "nearest-neighbor",
+        "alpha": "binary"
+      },
+      "fallback": "initial",
+      "source": "GPT ImageGen；通用人物站姿（PR #482）"
+    },
+    "buzzcut-wide-cuffs": {
+      "displayName": "短髮反摺寬褲",
+      "pixel": {
+        "src": "/characters/buzzcut-wide-cuffs/idle.png",
+        "width": 48,
+        "height": 96,
+        "format": "png",
+        "transparent": true,
+        "frames": 1,
+        "columns": 1,
+        "rows": 1,
+        "direction": "front-three-quarter",
+        "baselineY": 92,
+        "sampling": "nearest-neighbor",
+        "alpha": "binary"
+      },
+      "fallback": "initial",
+      "source": "GPT ImageGen；通用人物站姿（PR #482）"
     }
   }
 }
