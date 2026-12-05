@@ -1,6 +1,7 @@
 import { validCardAllocation, type CardValues, type CharacterCard } from './character-cards';
 import type { NeedTraits } from './body-needs-policy';
 import type { SceneTemplate } from './scene-templates';
+import type { CityDraft } from './city-draft';
 import { blankCharacterTemplateFields, type CharacterTemplateFields } from './character-templates';
 
 /**
@@ -53,11 +54,64 @@ for (const card of exampleCharacterCards) if (!validCardAllocation(card.values, 
 export const exampleCardAssetKeys: Readonly<Record<string, string>> = Object.fromEntries(people.map(person => [cardId(person.asset), person.asset]));
 
 export const exampleSceneTemplates: readonly SceneTemplate[] = [
- { id: 'example-kris-home', version: 1, shared: true, name: 'Kris 的住處', note: '一盞沒關的燈，一壺剛泡好的茶。',
-  rooms: [{ id: 'main', name: '室內' }], connections: [], objects: [] },
- { id: 'example-vera-home', version: 1, shared: true, name: 'Vera 的房間', note: '布料、髮飾，與安靜的手機。',
-  rooms: [{ id: 'main', name: '室內' }], connections: [], objects: [] },
- { id: 'example-cafe', version: 1, shared: true, name: '街角咖啡館', note: '熟悉的角落。坐下，也可能遇見人。',
+ { id: 'example-kris-home', version: 2, shared: true, name: 'Kris 的住處', note: '一盞沒關的燈，一壺剛泡好的茶。',
+  access: { building: 'residents', rooms: {} },
+  rooms: [{ id: 'main', name: '室內' }], connections: [],
+  objects: [
+   { id: 'bed', name: '床', roomId: 'main', state: {} },
+   { id: 'low-table', name: '矮桌', roomId: 'main', state: {} },
+   { id: 'floor-lamp', name: '立燈', roomId: 'main', state: { 電源: '開啟' } },
+   { id: 'bookcase', name: '書架', roomId: 'main', state: {} },
+   { id: 'wardrobe', name: '衣櫃', roomId: 'main', state: {} },
+  ] },
+ { id: 'example-vera-home', version: 2, shared: true, name: 'Vera 的房間', note: '布料、髮飾，與安靜的手機。',
+  access: { building: 'residents', rooms: {} },
+  rooms: [{ id: 'main', name: '室內' }], connections: [],
+  objects: [
+   { id: 'bed', name: '床', roomId: 'main', state: {} },
+   { id: 'worktable', name: '工作桌', roomId: 'main', state: {} },
+   { id: 'fabric-rack', name: '布料架', roomId: 'main', state: {} },
+   { id: 'mirror', name: '梳妝鏡', roomId: 'main', state: {} },
+   { id: 'wardrobe', name: '衣櫃', roomId: 'main', state: {} },
+   { id: 'desk-lamp', name: '檯燈', roomId: 'main', state: { 電源: '關閉' } },
+  ] },
+ { id: 'example-cafe', version: 2, shared: true, name: '街角咖啡館', note: '熟悉的角落。坐下，也可能遇見人。',
+  access: { building: 'public', rooms: { storeroom: 'workers' } },
   rooms: [{ id: 'front', name: '前台' }, { id: 'storeroom', name: '儲藏室' }],
-  connections: [{ id: 'storeroom-door', name: '儲藏室門', rooms: ['front', 'storeroom'] }], objects: [] },
+  connections: [{ id: 'storeroom-door', name: '儲藏室門', rooms: ['front', 'storeroom'] }],
+  objects: [
+   { id: 'bar', name: '吧台', roomId: 'front', state: {} },
+   { id: 'coffee-machine', name: '咖啡機', roomId: 'front', state: {} },
+   { id: 'cash-register', name: '收銀機', roomId: 'front', state: {} },
+   { id: 'window-table', name: '靠窗雙人桌', roomId: 'front', state: {} },
+   { id: 'corner-table', name: '角落雙人桌', roomId: 'front', state: {} },
+   { id: 'display-case', name: '展示櫃', roomId: 'front', state: {} },
+   { id: 'shelves', name: '層架', roomId: 'storeroom', state: {} },
+   { id: 'supply-box', name: '備品箱', roomId: 'storeroom', state: {} },
+   { id: 'cleaning-cabinet', name: '清潔用具櫃', roomId: 'storeroom', state: {} },
+  ] },
 ];
+
+/** 每次選範例都從現行內建來源建立新草稿；草稿建立後沿用一般的版本快照。 */
+export function cornerCafeOpening() {
+ const place = (id: string) => {
+  const scene = exampleSceneTemplates.find(template => template.id === 'example-' + id);
+  if (!scene) throw Error('缺少街角咖啡館範例場景：' + id);
+  return { id, templateId: scene.id, version: scene.version, name: scene.name };
+ };
+ const person = (asset: string, placeId: string, roomId: string, assignment: Pick<CityDraft['characters'][number], 'homeId' | 'workplaceIds'>) => {
+  const card = exampleCharacterCards.find(item => item.id === cardId(asset));
+  if (!card) throw Error('缺少街角咖啡館範例人物：' + asset);
+  return { templateId: card.id, version: card.version, placeId, roomId, ...assignment };
+ };
+ const city: CityDraft = {
+  places: [place('kris-home'), place('vera-home'), place('cafe')],
+  characters: [
+   person('cass', 'kris-home', 'main', { homeId: 'kris-home' }),
+   person('vera', 'vera-home', 'main', { homeId: 'vera-home' }),
+   person('kris', 'kris-home', 'main', { homeId: 'kris-home' }),
+   person('owner', 'cafe', 'front', { workplaceIds: ['cafe'] }),
+  ],
+ };
+ return { name: '街角咖啡館', description: '', step: 4, city };
+}

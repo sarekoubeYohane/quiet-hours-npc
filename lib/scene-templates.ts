@@ -1,3 +1,4 @@
+import { presentationIssue, presentationSchema } from './scene-presentation';
 import { z } from 'zod';
 import { entryRules } from './entry-rules';
 import { assertBoundedState } from './adjudication-contract';
@@ -17,6 +18,7 @@ const objectState = z.custom<Record<string, string>>(value => {
 
 export const sceneTemplateDraft = z.object({
   name,
+  presentation: presentationSchema.optional(),
   note: z.string().max(600),
   access: z.object({ building: z.enum(entryRules), rooms: z.record(identifier, z.enum(entryRules)) }).strict().optional(),
   rooms: z.array(z.object({ id: identifier, name }).strict()).min(1).max(20),
@@ -33,10 +35,18 @@ export type SceneTemplate = SceneTemplateDraft & {
   shared: boolean;
 };
 
+// Opening drafts freeze story inputs; observers always resolve the live template separately.
+export function sceneForOpening(scene: SceneTemplate): SceneTemplate {
+  if (!scene.presentation) return scene;
+  const story = { ...scene };
+  delete story.presentation;
+  return story;
+}
+
 export const sceneTemplateSave = sceneTemplateDraft.extend({
   id: identifier,
   version: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1),
-}).superRefine(({ id, version, rooms, connections, objects, access }, context) => {
+}).superRefine(({ id, version, rooms, connections, objects, access, presentation }, context) => {
   const roomIds = new Set(rooms.map(room => room.id));
   const invalid =
     (version === 0 && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) ||
@@ -48,6 +58,8 @@ export const sceneTemplateSave = sceneTemplateDraft.extend({
     objects.some(object => !roomIds.has(object.roomId)) ||
     Object.keys(access?.rooms ?? {}).some(roomId => !roomIds.has(roomId));
 
+  const issue = presentationIssue({ rooms, objects, presentation });
+  if (issue) context.addIssue({ code: z.ZodIssueCode.custom, path: ['presentation'], message: issue });
   if (invalid) context.addIssue({
     code: z.ZodIssueCode.custom,
     message: '請確認房間、連接及物件的所在房間。',
@@ -56,15 +68,21 @@ export const sceneTemplateSave = sceneTemplateDraft.extend({
 
 export const sharedSceneTemplates: readonly SceneTemplate[] = [{
   id: 'default-residence',
-  version: 1,
+  version: 2,
   shared: true,
   name: '住宅',
   note: '',
+  access: { building: 'residents', rooms: {} },
   rooms: [{ id: 'living-room', name: '客廳' }, { id: 'bedroom', name: '臥室' }],
   connections: [{ id: 'bedroom-door', name: '臥室門', rooms: ['living-room', 'bedroom'] }],
   objects: [
     { id: 'bed', name: '床', roomId: 'bedroom', state: {} },
     { id: 'table', name: '小桌', roomId: 'living-room', state: {} },
     { id: 'lamp', name: '台燈', roomId: 'living-room', state: { 電源: '關閉' } },
+    { id: 'sofa', name: '沙發', roomId: 'living-room', state: {} },
+    { id: 'tv', name: '電視', roomId: 'living-room', state: { 電源: '關閉' } },
+    { id: 'bookcase', name: '書架', roomId: 'living-room', state: {} },
+    { id: 'wardrobe', name: '衣櫃', roomId: 'bedroom', state: {} },
+    { id: 'nightstand', name: '床頭櫃', roomId: 'bedroom', state: {} },
   ],
 }, ...builtInSceneTemplates, ...exampleSceneTemplates];

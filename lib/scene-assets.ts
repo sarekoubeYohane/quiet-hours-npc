@@ -1,3 +1,5 @@
+import type { TemplatePresentation } from './scene-presentation';
+import { sharedSceneTemplates } from './scene-templates';
 import manifest from '@/public/scene-assets/manifest.json';
 import type { World } from './world';
 import { cityRegionId } from './world-configuration';
@@ -45,42 +47,48 @@ export function wallArt(code: string | undefined): WallArt | undefined {
   return item && code ? { code, src: item.src, ...shown(item), shownHeight: item.shownHeight, trimHeight: item.trimHeight, edgeColor: item.edgeColor } : undefined;
 }
 
-// 哪個場景範本的房間與物件用哪張圖、擺在房間的哪一格（相對於房間左上角）。
-// 這張表暫代 #434 第 3 段「場景範本的呈現欄位」：之後範本自己帶這些欄位時，改成從範本讀，這張表就可以刪掉。
-type TemplatePresentation = {
-  rooms: Record<string, { floor?: string; wall?: string }>;
-  objects: Record<string, { art: string; roomId: string; cell?: { x: number; y: number } }>;
+export type SceneViewSource = {
+  id: string; shared: boolean; objects: { id: string; roomId: string }[]; presentation?: TemplatePresentation;
 };
-const templatePresentation: Record<string, TemplatePresentation> = {
-  'apartment-studio': {
-    rooms: { studio: { floor: 'floor-wood', wall: 'wall-plaster' }, bathroom: { floor: 'floor-tile', wall: 'wall-plaster' } },
-    objects: {
-      // 人物優先站在奇數欄、奇數列的格子；家具排在這些格子的旁邊，不排在正前方，人物的名字才不會被前面的家具蓋住。
-      'mini-fridge': { art: 'fridge-small', roomId: 'studio', cell: { x: 0, y: 1 } },
-      wardrobe: { art: 'wardrobe', roomId: 'studio', cell: { x: 1, y: 1 } },
-      'desk-lamp': { art: 'lamp', roomId: 'studio', cell: { x: 4, y: 1 } },
-      'single-bed': { art: 'bed-single', roomId: 'studio', cell: { x: 5, y: 1 } },
-      chair: { art: 'chair', roomId: 'studio', cell: { x: 2, y: 2 } },
-      desk: { art: 'desk', roomId: 'studio', cell: { x: 2, y: 3 } },
-      toilet: { art: 'toilet', roomId: 'bathroom', cell: { x: 2, y: 1 } },
-      washbasin: { art: 'sink', roomId: 'bathroom', cell: { x: 4, y: 1 } },
-      shower: { art: 'shower', roomId: 'bathroom', cell: { x: 5, y: 1 } },
-    },
-  },
+export type PlacePresentation = {
+  room: (regionId: string) => NonNullable<TemplatePresentation['rooms']>[string] | undefined;
+  object: (objectId: string) => { art?: string; regionId?: string; cell?: { x: number; y: number }; flipped?: boolean } | undefined;
 };
 
-export type PlacePresentation = {
-  /** 房間的地板與牆用哪張圖；沒登記就是 undefined，畫面用程式畫的通用地板與矮牆。 */
-  room: (regionId: string) => { floor?: string; wall?: string } | undefined;
-  /** 物件用哪張圖、範本指定在哪個房間的哪一格；對不到範本的物件（其他範本、執行中新產生的）是 undefined。 */
-  object: (objectId: string) => { art: string; regionId: string; cell?: { x: number; y: number } } | undefined;
-};
-/** 場所來自哪個場景範本記在世界設定的 sceneSources；物件與房間的代號由場所代號加範本內的代號組成，可以直接對回範本。 */
-export function placePresentation(world: Pick<World, 'configuration'>, placeId: string): PlacePresentation {
-  const templateId = world.configuration?.sceneSources?.[placeId]?.id;
-  const template = entry(templatePresentation, templateId);
-  if (!template) return { room: () => undefined, object: () => undefined };
-  const rooms = new Map(Object.entries(template.rooms).map(([id, room]) => [cityRegionId(placeId, id), room]));
-  const objects = new Map(Object.entries(template.objects).map(([id, item]) => [placeId + ':object:' + id, { art: item.art, regionId: cityRegionId(placeId, item.roomId), cell: item.cell }]));
-  return { room: id => rooms.get(id), object: id => objects.get(id) };
+export function placePresentation(world: Pick<World, 'configuration' | 'objects'>, placeId: string, sources: readonly SceneViewSource[] = []): PlacePresentation {
+  const rooms = new Map<string, NonNullable<TemplatePresentation['rooms']>[string]>();
+  const items = new Map<string, NonNullable<ReturnType<PlacePresentation['object']>>>();
+  for (const [origin, source] of Object.entries(world.configuration?.sceneSources ?? {})) {
+    const template = (source.shared ? sharedSceneTemplates : sources).find(item => item.id === source.id && item.shared === source.shared);
+    const data = template?.presentation;
+    if (!template || !data) continue;
+    if (origin === placeId) {
+      for (const [id, room] of Object.entries(data.rooms ?? {})) rooms.set(cityRegionId(origin, id), room);
+    }
+    for (const object of template.objects) {
+      const item = entry(data.objects ?? {}, object.id);
+      if (item) items.set(origin + ':object:' + object.id, { ...item, regionId: cityRegionId(origin, object.roomId) });
+    }
+  }
+  const byId = new Map(world.objects?.map(object => [object.id, object]));
+  function artwork(id: string) {
+    if (items.has(id)) return items.get(id);
+    // 分割物沿用來源圖，位置仍由自己的房間決定。
+    let object = byId.get(id);
+    const seen = new Set<string>();
+    while (object?.formation?.operation === 'separate') {
+      if (seen.has(object.id)) return;
+      seen.add(object.id);
+      const authored = items.get(object.source);
+      if (authored) return { art: authored.art, flipped: authored.flipped };
+      const parent = byId.get(object.source);
+      if (!parent) break;
+      object = parent;
+    }
+    // 只為世界中形成的物件查種類。舊範本與開局追加的家具皆可保留通用圖。
+    if (!object?.formation) return;
+    const art = entry<string>(manifest.byKind, object.kind);
+    if (art && Object.hasOwn(manifest.objects, art)) return { art };
+  }
+  return { room: id => rooms.get(id), object: artwork };
 }

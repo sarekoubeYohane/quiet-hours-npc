@@ -1,3 +1,4 @@
+import {sceneForOpening} from './scene-templates';
 import {protectOpeningStart} from './opening-starts';
 import {z} from 'zod';
 import type {ModelTaskContent} from './model-task';
@@ -34,7 +35,8 @@ export function mergeOpeningSuggestion(draft:OpeningDraft,value:z.infer<typeof r
 type ArrangementWork={supplyRooms?:boolean;recommendRoads?:boolean};
 type ArrangementProposal={city:CityDraft;roomItems?:ReturnType<typeof reviewRoomItems>};
 const arrangementMessages=(draft:OpeningDraft,work:ArrangementWork)=>{
- const input={task:'opening-arrangement-v1',supplyRooms:work.supplyRooms,recommendRoads:work.recommendRoads,description:draft.body.description,city:draft.body.city,cards:draft.sources.cards,scenes:draft.sources.scenes};
+ const cards=draft.sources.cards.map(({appearanceKey,...card})=>{void appearanceKey;return card;});
+ const input={task:'opening-arrangement-v1',supplyRooms:work.supplyRooms,recommendRoads:work.recommendRoads,description:draft.body.description,city:draft.body.city,cards,scenes:draft.sources.scenes.map(sceneForOpening)};
  const messages=[{role:'system',content:'為使用者本次開局整理可查看修改的配置建議。只用提供的已選人物卡與場所實例；同源場所各自獨立，同住共用同一實例。起點的 placeOrigin、roomOrigin 標為 system 時可以提出替代。保留玩家選擇及來源不明的已填起點；手選場所只能建議該處房間，手選房間要保留所屬場所實例。保留住處、工作、所有權、關係、道路、許可、需求與精神電量；只補留白或新增不衝突建議。不可重建人物、改數值或來源範本。住處/工作/關係可不安排。若 recommendRoads 為 true，開局描述留白也要建議可步行路段，讓未明示隔離的各場所可分段互達；保留玩家既有道路與隔離。為 false 時不要新增道路。不得替玩家指定隔離。人物知情由程式按起點/角色/隱私決定，許可不代表物理通行、熟悉或同意。只回受限JSON，物件state為key/value陣列，新增房間/物件/門只放finalization；未指定可用空陣列/null，不輸出世界/骰/Key或程式。'},{role:'user',content:JSON.stringify(input)}];
  if(work.supplyRooms)messages[0].content+=' 本次已選逐房配置物品，即使開局描述留白，也要依每間房的名稱、用途及其現有物品補齊缺少的配置。將核對過的房間都列入 checkedRooms，包括已齊備而毋須新增的房間。只把該房缺少的物品列入 finalization.spaces[].objects。';
  else if(work.supplyRooms===false)messages[0].content+=' 本次未選逐房配置物品，請保持各房既有物件。';

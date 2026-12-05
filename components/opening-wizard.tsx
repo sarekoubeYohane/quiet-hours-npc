@@ -10,6 +10,8 @@ import {useRouter} from 'next/navigation';
 import SaveNavigation from './save-navigation';
 import {OpeningRoomEditor} from './opening-room-editor';
 import {OpeningRelations,OpeningRoads} from './opening-configuration-controls';
+import OpeningCityMap from './opening-city-map';
+import type { CityMapPosition } from '@/lib/city-map-positions';
 import OpeningArrangementPanel from './opening-arrangement-panel';
 import type {ArrangementView} from '@/lib/opening-arrangement-store';
 import {OpeningReview,focusReviewEditor,restoreReviewPosition,type ReviewBookmark} from './opening-review';
@@ -19,7 +21,7 @@ import type {CityDraft,CityPreview} from '@/lib/city-draft';
 import type {World} from '@/lib/world';
 type OpeningCharacter=CityDraft['characters'][number];
 type OpeningCity=CityDraft;
-type Body={name:string;step:number;description:string;city:OpeningCity};
+type Body={name:string;step:number;description:string;city:OpeningCity;mapPositions?:CityMapPosition[]};
 type Draft={id:string;version:number;body:Body;sources:{cards:CharacterCard[];scenes:SceneTemplate[]};finalizedSaveId?:string};
 type Reply={previousArrangement?:ArrangementView;arrangement?:ArrangementView;operationScope?:string;draft?:Draft;preview?:CityPreview;world?:World;error?:string};
 const steps=['選人物','場景與安排','核對開局'];
@@ -37,7 +39,7 @@ function unselectedCharacterReferences(city:OpeningCity){
 function placeHasConfiguration(city:OpeningCity,id:string){
  return city.characters.some(actor=>actor.placeId===id||actor.homeId===id||actor.ownedPlaceIds?.includes(id)||actor.workplaceIds?.includes(id))||city.accessGrants?.some(grant=>grant.placeId===id)||city.finalization?.walks.some(walk=>walk.places.includes(id))||city.finalization?.spaces.some(space=>space.placeId===id&&(space.rooms.length||space.objects.length||space.connections.length));
 }
-export default function OpeningWizard({draftId,restartSaveId,owner,header}:{draftId?:string;restartSaveId?:string;owner:string;header?:ReactNode}){
+export default function OpeningWizard({draftId,restartSaveId,example,owner,header}:{draftId?:string;restartSaveId?:string;example?:'corner-cafe';owner:string;header?:ReactNode}){
  const router=useRouter();
  const [creating,setCreating]=useState(false);
  const [arrangement,setArrangement]=useState<ArrangementView>(),[previousArrangement,setPreviousArrangement]=useState<ArrangementView>();
@@ -55,7 +57,50 @@ export default function OpeningWizard({draftId,restartSaveId,owner,header}:{draf
  const acceptArrangement=useCallback((data:Reply)=>{setArrangement(previous=>data.arrangement?.state==='failed'&&data.previousArrangement?.operationId===previous?.operationId?data.previousArrangement:data.arrangement);setPreviousArrangement(data.previousArrangement);},[]);
  const apply=useCallback((draft:Draft,replace=true)=>{version.current=draft.version;setSources(draft.sources);setFinalized(draft.finalizedSaveId);if(replace){current.current=draft.body;setBody(draft.body);dirty.current=false;}},[]);
  const loadLibrary=useCallback(async()=>{const expected='account-operations:'+accountScope.current;const suffix='?accountScope='+encodeURIComponent(expected);const [a,b]=await Promise.all([fetch('/api/character-cards'+suffix),fetch('/api/scene-templates'+suffix)]);const people=await a.json() as {accountScope?:string;cards?:CharacterCard[]},places=await b.json() as {accountScope?:string;presets?:SceneTemplate[];templates?:SceneTemplate[]};if(!a.ok||!b.ok||people.accountScope!==expected||places.accountScope!==expected)throw Error('無法讀取人物卡或場景來源。');if(alive.current)setLibrary({cards:people.cards??[],scenes:[...(places.presets??[]),...(places.templates??[])]});},[]);
- useEffect(()=>{alive.current=true;const token=++generation.current;const value=draftId||crypto.randomUUID();version.current=0;writing.current=null;pendingCreation.current=undefined;history.replaceState(null,'',boundPath('/new',owner,{draft:value,restart:restartSaveId}));void(async()=>{try{const scopeResponse=await fetch('/api/opening-drafts?operationScope='+encodeURIComponent(owner));const scope=await scopeResponse.json() as Reply;if(!scopeResponse.ok||scope.operationScope!==owner)throw Error('無法核對原帳號，請重新載入。');if(!alive.current||generation.current!==token)return;accountScope.current=scope.operationScope;setId(value);setLoading(true);setCreating(false);setFinalized(undefined);setError('');setConflict(false);setFailed(false);if(!saveUuidPattern.test(value))throw Error('開局草稿識別無效。');await loadLibrary();if(draftId||restartSaveId){const response=restartSaveId?await fetch('/api/opening-drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:value,version:0,restartSaveId,operationScope:accountScope.current})}):await fetch('/api/opening-drafts?id='+value+'&operationScope='+encodeURIComponent(owner));const data=await response.json() as Reply;if(!response.ok||!data.draft)throw Error(data.error||'無法讀取開局草稿。');if(alive.current&&generation.current===token){apply(data.draft);setPreview(data.preview);setCandidate(data.world);acceptArrangement(data);setStatus('已保存至帳號');if(restartSaveId)history.replaceState(null,'',boundPath('/new',owner,{draft:value}));}}else{current.current=initial();setBody(current.current);dirty.current=true;setStatus('等待保存');}}catch(cause){if(alive.current&&generation.current===token)setError(String(cause instanceof Error?cause.message:cause));}finally{if(alive.current&&generation.current===token)setLoading(false);}})();return()=>{alive.current=false;};},[draftId,restartSaveId,apply,loadLibrary,owner,acceptArrangement]);
+ useEffect(() => {
+  alive.current = true;
+  const token = ++generation.current, value = draftId || crypto.randomUUID();
+  const active = () => alive.current && generation.current === token;
+  version.current = 0;
+  writing.current = null;
+  pendingCreation.current = undefined;
+  history.replaceState(null, '', boundPath('/new', owner, { draft: value, restart: restartSaveId, example }));
+  void (async () => {
+   try {
+    const scopeResponse = await fetch('/api/opening-drafts?operationScope=' + encodeURIComponent(owner));
+    const scope = await scopeResponse.json() as Reply;
+    if (!scopeResponse.ok || scope.operationScope !== owner) throw Error('無法核對原帳號，請重新載入。');
+    if (!active()) return;
+    accountScope.current = scope.operationScope;
+    setId(value); setLoading(true); setCreating(false); setFinalized(undefined);
+    setError(''); setConflict(false); setFailed(false);
+    if (!saveUuidPattern.test(value)) throw Error('開局草稿識別無效。');
+    await loadLibrary();
+    if (!active()) return;
+    if (!draftId && !restartSaveId && !example) {
+     current.current = initial();
+     setBody(current.current); dirty.current = true; setStatus('等待保存');
+     return;
+    }
+    const source = restartSaveId ? { restartSaveId } : example ? { example } : undefined;
+    const response = source
+     ? await fetch('/api/opening-drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: value, version: 0, ...source, operationScope: owner }) })
+     : await fetch('/api/opening-drafts?id=' + value + '&operationScope=' + encodeURIComponent(owner));
+    const data = await response.json() as Reply;
+    if (!response.ok || !data.draft) throw Error(data.error || '無法讀取開局草稿。');
+    if (!active()) return;
+    apply(data.draft); setPreview(data.preview); setCandidate(data.world); acceptArrangement(data);
+    setStatus('已保存至帳號');
+    if (source) history.replaceState(null, '', boundPath('/new', owner, { draft: value }));
+   } catch (cause) {
+    if (active()) setError(cause instanceof Error ? cause.message : String(cause));
+   } finally {
+    if (active()) setLoading(false);
+   }
+  })();
+  return () => { alive.current = false; };
+ }, [draftId, restartSaveId, example, apply, loadLibrary, owner, acceptArrangement]);
  const change=(next:Body)=>{if(pendingCreation.current||finalized)return;setSelectionNotice('');current.current=next;dirty.current=true;setBody(next);setPreview(undefined);setCandidate(undefined);setStatus('等待保存');if(!conflict){setFailed(false);setError('');}};
  const save=useCallback(async function persist():Promise<boolean>{
   if(writing.current){const accepted=await writing.current;if(!accepted)return false;if(dirty.current)return persist();return true;}
@@ -72,7 +117,7 @@ export default function OpeningWizard({draftId,restartSaveId,owner,header}:{draf
  const flush=async()=>{if(conflict)return false;let accepted=await save();while(accepted&&dirty.current)accepted=await save();return accepted;};
  useDraftNavigation(dirty.current||!!writing.current,flush);
  const stage=stageOf(body.step);
- const updateCity=(city:OpeningCity)=>change({...current.current,city});
+ const updateCity=(city:OpeningCity)=>change({...current.current,city,mapPositions:current.current.mapPositions?.filter(p=>city.places.some(place=>place.id===p.placeId))});
  const updateCharacter=(index:number,value:Partial<OpeningCharacter>)=>updateCity({...body.city,characters:body.city.characters.map((actor,i)=>i===index?{...actor,...value}:actor)});
  const sceneFor=(placeId:string)=>{const place=body.city.places.find(value=>value.id===placeId);return place&&scenes.find(scene=>scene.id===place.templateId&&scene.version===place.version);};
  const roomsFor=(placeId:string)=>[...(sceneFor(placeId)?.rooms??[]),...(body.city.finalization?.spaces.find(space=>space.placeId===placeId)?.rooms??[])];
@@ -179,6 +224,7 @@ export default function OpeningWizard({draftId,restartSaveId,owner,header}:{draf
    {stage===2&&sceneGroup==='場所與道路'&&<>
     <OpeningRoomEditor initialTarget={reviewVisit?.target.kind==='room'?reviewVisit.target:undefined} city={body.city} cards={cards} scenes={scenes} update={updateCity} onNavigate={()=>{if(!failed&&!conflict)void flush();}}/>
     <OpeningRoads city={body.city} update={updateCity}/>
+    <OpeningCityMap city={body.city} positions={body.mapPositions} onChange={mapPositions=>change({...current.current,mapPositions})}/>
    </>}
    {stage===2&&sceneGroup==='人物關係'&&<OpeningRelations city={body.city} cards={cards} update={updateCity} expanded/>}
    {stage===3&&<OpeningReview name={body.name} description={body.description} city={body.city} preview={preview} world={candidate} cards={sources.cards} bookmark={reviewVisit} onEdit={editFromReview}/>}

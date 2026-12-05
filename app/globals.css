@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./place-view.css";
+@import "./city-map.css";
+@import "./card-appearance.css";
 @custom-variant dark (&:is(.dark *));
 :root,.dark{--background:#111720;--foreground:#e7ecf4;--card:#18202c;--card-foreground:#e7ecf4;--popover:#202b3a;--popover-foreground:#e7ecf4;--primary:#efad86;--primary-foreground:#1b1b21;--secondary:#263143;--secondary-foreground:#e7ecf4;--muted:#263143;--muted-foreground:#a3afc0;--accent:#2c3a4e;--accent-foreground:#edf2f8;--destructive:#f18f90;--border:#2a3545;--input:#3b4758;--ring:#edb18b;--radius:.6rem}
 @theme inline{--color-background:var(--background);--color-foreground:var(--foreground);--color-card:var(--card);--color-card-foreground:var(--card-foreground);--color-popover:var(--popover);--color-popover-foreground:var(--popover-foreground);--color-primary:var(--primary);--color-primary-foreground:var(--primary-foreground);--color-secondary:var(--secondary);--color-secondary-foreground:var(--secondary-foreground);--color-muted:var(--muted);--color-muted-foreground:var(--muted-foreground);--color-accent:var(--accent);--color-accent-foreground:var(--accent-foreground);--color-destructive:var(--destructive);--color-border:var(--border);--color-input:var(--input);--color-ring:var(--ring)}
@@ -170,7 +172,6 @@
 .city-observation-scene .pixel-location button .pixel-sprite{width:1.35rem;height:1.35rem;position:relative;inset:auto;border-radius:.25rem}
 .city-observation-scene .pixel-location button .pixel-sprite-fallback{width:100%;height:100%}
 
-.city-scene-picker{display:flex;gap:.7rem;align-items:center;margin:0 1rem .75rem}
 .city-observation-scene{padding:.75rem;border:1px solid #344354;border-radius:.3rem;background:linear-gradient(#1621379c,#111b2be8),url('/pixel/night-map.png') center/cover;min-height:14rem}
 .city-observation-scene>h2,.city-travel-list{margin:.5rem 1rem}
 .city-travel-list button{padding:.3rem .65rem;border:1px solid #58687f;border-radius:.3rem}

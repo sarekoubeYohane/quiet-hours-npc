@@ -43,6 +43,8 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 
 | 想做的事 | 從這裡開始 |
 | --- | --- |
+| 觀察頁的城市簡圖與場所切換 | `lib/city-map-layout.ts` 從場所、步行路線及人物旅程投影節點、折線與人物標示，供 `components/city-map.tsx` 畫圖。`PlaceScene` 管理目前觀看場所與檢視方式。圖上人物可選取，同一世界的節點位置固定，路線不明的舊旅程有獨立標示。樣式見 `app/city-map.css`。 |
+| 開局時調整簡圖位置 | `components/opening-city-map.tsx` 在精靈的「場所與道路」支援拖曳與方向鍵。選填的 `OpeningDraft.body.mapPositions` 只保存拖過的場所，與 `body.city` 分開。`lib/city-map-positions.ts` 負責其餘節點的自動配置。確認開局後，`/observe` 透過 `lib/world-saves.ts` 的 `observationSave(owner,id)` 從該存檔的原始開局取得座標，交給觀察元件。`World` 與模型任務只使用原本的城市資料。 |
 | 回合怎麼推進、哪個角色要重新決策 | `lib/activities.ts` 的 `advanceActivities` |
 | 單一角色活動的開始、延續、取消、睡醒 | `lib/activity-lifecycle.ts`；暫停與復工在 `lib/paused-activities.ts` |
 | 送給 NPC 模型的輸入 | `lib/npc-input.ts` 的 `normalDecisionInput`，底層視角是 `lib/world.ts` 的 `perception()` |
@@ -66,7 +68,7 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 建立新世界 | `lib/city-creation.ts` 的 `prepareCity`、`lib/opening-drafts.ts` 的 `confirmOpening` |
 | 人物卡與數值形成 | `lib/character-formation.ts`、`lib/character-cards.ts` |
 | 內建範例（範例人物卡、範例場景） | `lib/example-content.ts`；經 `listCharacterCards` 與 `sharedSceneTemplates` 出現在人物庫、場景庫與開局 |
-| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，目前只有公寓套房（#444）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（保存驗證與物件原則，含尚未補齊範本的例外清單） |
+| 內建場景範本（#443 新增的場所類型） | `lib/built-in-scenes.ts` 的 `builtInSceneTemplates`，包括公寓套房、家庭住宅、便利商店、餐館、辦公室與公園（#444–#447）；經 `sharedSceneTemplates` 出現在場景庫與開局。共用測試見 `tests/built-in-scene-openings.test.mjs`（用內建範本開局再讀回的對照表）與 `tests/built-in-scene-rules.test.mjs`（所有十個內建範本的保存驗證與物件原則） |
 | 存檔的另存與刪除 | `lib/save-management.ts`；存檔身分與綁定在 `lib/world-saves.ts` |
 | 預算、用量、費用 | `lib/player-account-budget.ts`（帳號帳本）、`lib/usage-recovery.ts`、`lib/costs.ts` |
 | 模型 Key 與模型設定 | `lib/model-keys.ts`、`lib/model-settings-store.ts` |
@@ -80,7 +82,8 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | 測試裡安排「這項模型任務回覆什麼」 | `lib/scripted-model.ts` 的 `scriptedModel`，經 world route `POST` 的第二個參數 `{ modelTransport }` 帶入；範例見 `tests/model-task-opening-resources-api.test.cjs`、`tests/model-task-setup-work-api.test.cjs`（後者示範經草稿 route 建立待恢復紀錄，再經 world route 帶腳本模型）、`tests/model-task-setup-work-checks-api.test.cjs`（製作工作的派送前檢查與失敗訊息）、`tests/model-task-setup-work-repair-api.test.cjs`（製作工作的格式修正）、`tests/model-task-adjudication-api.test.cjs`（推進回合的世界裁定）、`tests/model-task-npc-decision-api.test.cjs`（NPC 自主決策的格式修正與回想續答；回想服務的 embedding 仍替換 `fetch`）。帶了腳本模型時，那次請求的所有模型任務都由腳本回覆，腳本以 `dispatch.task`（`npc`、`adjudication`、`feelings` 或製作工作名稱）分辨 |
 | 決策追溯與操作證據 | `lib/decision-traces.ts`、`lib/decision-trace-capture.ts`、`lib/decision-trace-omission.ts`、`lib/operation-evidence.ts` |
 | 觀察頁介面 | `components/world-app.tsx`；人物狀態卡在 `components/character-status-board.tsx`，回合紀錄在 `components/round-log.tsx` 與 `lib/observation-log.ts` |
-| 場所畫面 | `components/pixel-world.tsx` 的 `PixelWorld` 只剩舊版固定底圖；有城市設定的世界交給 `components/place-scene.tsx`（選場所、俯視圖與清單切換、門狀態、移動途中），俯視圖在 `components/place-map.tsx`，位置全部來自 `lib/place-layout.ts`；俯視圖上的物件（說明框顯示名稱與物件狀態）在 `components/place-item.tsx`，物件用什麼圖只在其中的 `ItemArt` 決定：素材清單有登記就依物件狀態挑圖，沒有就是程式畫的通用替代圖（#439、#451）。房間的地板與牆有登記素材時由 `place-map.tsx` 以 CSS 變數帶入圖與尺寸；素材清單與「哪個範本用哪張圖」在 `lib/scene-assets.ts`。人物圖元件是 `components/pixel-sprite.tsx`。樣式在 `app/place-view.css`（由 `app/globals.css` 引入） |
+| 俯視圖鏡頭 | `components/place-map-viewport.tsx` 處理單指或滑鼠拖曳、雙指縮放和全景按鈕。`lib/map-camera.ts` 依場所與容器尺寸計算可視範圍，鏡頭只存在目前場所的畫面元件中。 |
+| 場所畫面 | `components/pixel-world.tsx` 的 `PixelWorld` 只剩舊版固定底圖；有城市設定的世界交給 `components/place-scene.tsx`（選場所、俯視圖與清單切換、門狀態、移動途中），俯視圖在 `components/place-map.tsx`，位置全部來自 `lib/place-layout.ts`；俯視圖上的物件（說明框顯示名稱與物件狀態）在 `components/place-item.tsx`，物件用什麼圖只在其中的 `ItemArt` 決定：素材清單有登記就依物件狀態挑圖，沒有就是程式畫的通用替代圖（#439、#451）。房間的地板與牆有登記素材時由 `place-map.tsx` 以 CSS 變數帶入圖與尺寸；`lib/scene-assets.ts` 讀取素材清單及來源範本的呈現欄位。人物圖元件是 `components/pixel-sprite.tsx`。樣式在 `app/place-view.css`（由 `app/globals.css` 引入） |
 | 開局人物卡 | `components/opening-character-cards.tsx` 提供選人、頭像與能力／身體需求比較。 |
 | 開局起點的來源與採納 | `lib/opening-starts.ts` 按人物及場所實例保留玩家選定的場所、房間；`lib/opening-authoring.ts` 標記自動預填。 |
 | 核對開局與返回編輯 | `components/opening-review.tsx` 依本局人物、房間與道路顯示核對結果，記下原項的展開、焦點和捲動位置。 |
@@ -251,12 +254,13 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `character-generation.ts` | 用模型補空白欄位 |
 | `character-formation.ts` | 草稿轉數值：判讀加成、擲骰 |
 | `character-cards.ts` | 完成人物卡型別（v2 五屬性）與配點驗證；`shared: true` 表示內建範例卡 |
-| `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個場景範本；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
+| `example-content.ts` | 內建範例（ADR 0018、#317）：Cass、Vera、Kris、店主四張完成人物卡（#316 定案數值，不擲骰），以及 Kris 的住處、Vera 的房間、街角咖啡館三個第 2 版場景範本（分別有 5、6、9 件陳設；住處限住戶、咖啡館公開且儲藏室限員工）；範例卡 ID 對回角色素材鍵的 `exampleCardAssetKeys`。純資料，不依賴 `seedWorld`，不寫入 D1 |
 | `character-card-world.ts` | 把人物卡套到世界的 `Character` |
 | `character-attributes.ts` | 舊制四屬性（v1，1 到 5 級） |
-| `character-assets.ts` | 角色素材路徑，來源是 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId)` 先用世界角色 ID 查，再用人物卡 ID（`profileSource.id`）查，範例卡再經 `exampleCardAssetKeys` 對回 `cass`／`vera`／`kris`／`owner`；`PixelSprite` 與人物檔案都走這裡，都沒有就顯示人物顏色與名字首字 |
-| `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates` 共五個：住宅、`built-in-scenes.ts` 的公寓套房、`example-content.ts` 的三個範例場景） |
-| `built-in-scenes.ts` | #443 新增的內建場景範本，純資料：房間、連接、陳設與進入限制預設。目前只有公寓套房（`apartment-studio`，兩間房、九件陳設、建築限本場所住戶）。物件代號是穩定的，素材依代號對應（#451） |
+| `character-assets.ts` | 角色素材路徑來自 `public/characters/manifest.json`。`assetsForCharacter(id, sourceId, appearanceKey)` 優先採用選定的人物圖，再依世界角色 ID、人物卡 ID 或範例卡對照查圖。未知角色顯示人物顏色與名字首字。 |
+| 自訂人物卡的選圖 | 數值形成後可將選填的 `appearanceKey` 與配點一併保存，完成卡會固定兩者。開局選卡頁直接讀卡，觀察頁以 `observationSave(owner,id)` 讀該局原始開局中的選圖，透過 `components/character-appearance.tsx` 依 `profileSource.id` 對應角色。世界建構只複製角色設定和數值，開局 AI 的輸入會移除選圖欄位。 |
+| `scene-templates.ts` | 場景範本 schema 與內建範本（`sharedSceneTemplates` 共十個：住宅第 2 版、`built-in-scenes.ts` 的六個場所類型、`example-content.ts` 的三個範例場景） |
+| `built-in-scenes.ts` | #443 新增的內建場景範本，純資料：房間、連接、陳設與進入限制預設。公寓套房（`apartment-studio`，兩間房、九件陳設）、家庭住宅（`family-home`，五間房、十八件陳設）皆限本場所住戶。便利商店（`convenience-store`）與餐館（`restaurant`）對外開放，倉庫與廚房限該場所員工。辦公室（`office`）整棟限員工，公園（`park`）的草地與長椅區公開，以開啟的步道相連。物件代號是穩定的，素材依代號對應（#451） |
 | `city-draft.ts` | 開局配置的純型別（`CityDraft`、`CityPreview`）與上限 |
 | `city-creation.ts` | `prepareCity`：把開局配置與來源轉成預覽與世界 |
 | `city-finalization.ts` | 疊在場景範本上的額外房間、物件、連接與步行時間 |
@@ -274,8 +278,11 @@ Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是�
 | `opening-relationship-generation.ts` | 用模型從開局描述抽出住處、工作、關係 |
 | `opening-authoring.ts` | 瀏覽器端 helper：自動預填、把成品帶回開局草稿 |
 | `pixel-scene.ts` | 舊版固定地圖的座標與走位 |
-| `scene-assets.ts` | 場景素材（#451）。圖庫登記在 `public/scene-assets/manifest.json`：每張圖的檔案、尺寸與放大倍數、佔格（寬×深）、是否擋路、圖中物件底邊 `baselineY`、物件狀態對應的圖 `states`；新增素材只改清單。`objectArt`／`floorArt`／`wallArt` 依代號查清單（畫面尺寸是檔案尺寸除以放大倍數，一個遊戲像素等於一個 CSS 像素）。`placePresentation(world, placeId)` 由 `configuration.sceneSources` 找出場所來自哪個範本，回傳房間的地板與牆、物件的圖與範本指定的格子；對照表 `templatePresentation` 目前只有公寓套房，暫代 #434 第 3 段的範本呈現欄位。只給畫面用，不寫回世界、不進 NPC 輸入 |
+| `scene-presentation.ts` | 範本的選填擺設格式與驗證。`components/scene-room-editor.tsx` 使用 `arrangeRooms` 顯示自動或指定起點的格局，提供小／中／大與自訂尺寸。`components/scene-furniture-editor.tsx` 以場所配置相同的佔格規則提供拖曳和格子輸入；範本儲存於既有 JSON。開局整理派送時排除擺設。 |
+| `scene-assets.ts` | 場景素材（#451）。圖庫登記在 `public/scene-assets/manifest.json`：每張圖的檔案、尺寸與放大倍數、佔格（寬×深）、是否擋路、圖中物件底邊 `baselineY`、物件狀態對應的圖 `states`；新增素材只改清單。`byKind` 將執行中形成的物件種類對應到已登記的圖片代號，分割物沿用來源圖片與佔格。缺少對應時顯示通用圖。`objectArt`／`floorArt`／`wallArt` 依代號查清單（畫面尺寸是檔案尺寸除以放大倍數，一個遊戲像素等於一個 CSS 像素）。`placePresentation(world, placeId)` 由 `configuration.sceneSources` 找出場所來自哪個範本，回傳房間的地板與牆、物件的圖與範本指定的格子。房間材質、家具圖、格子與翻轉存於範本選填的 `presentation`；觀察頁依原帳號讀取最新私人範本，共用範本直接查場景庫。只給畫面用，不寫回世界、不進 NPC 輸入 |
 | `place-layout.ts` | 場所配置的純投影（#434、#438、#439）：`placeLayout(world, placeId)` 只讀世界，算出俯視格子上的房間矩形、人物格子（含各自持有的物件 `holding`）與物件格子 `objects`（#439：未被持有且仍存在的物件不與人物或其他物件同格，放不下時房間往下加大；#451：佔格 `w`×`h` 與是否擋路 `blocking` 來自素材清單，沒有素材的物件是單格、不擋路；範本指定格子且仍在原房間的物件先放，其餘自動放進空格；人物不站在任何家具佔用的格子上），房間帶出地板與牆的素材代號，同一個世界狀態結果固定；`cellBox` 是格子座標換成畫面位置的唯一換算處，`tileSize` 與房間預設格數是暫定值。只給畫面用，不寫回世界、不進 NPC 輸入 |
+| `place-connections.ts` | `placeLayout` 在家具排好、得知各房尺寸後，依同場所的連線排列房間並投影 `connections`（#440）。開關狀態讀 `scene.doors`，堵住的房間對讀 `configuration.blockedRoomConnections`。共用邊的門定位在牆上。範本的 `presentation.rooms[id].outdoor` 讓該分區隱藏矮牆，兩個相鄰戶外分區的連線則顯示為跨邊界的步道（#480）。其餘不相鄰的連線沿空地或牆邊畫成小路。`components/place-connection.tsx` 畫門、小路與狀態，清單與俯視圖共用同一份狀態。 |
+| `place-walk.ts` | #466、#479 的人物移動畫面投影。`placeWalks` 從 `pixel-scene.ts` 的 `replayEvents` 取得新提交的事件，核對同場所的房間起訖與前後站位，再依提交順序逐筆找路。同一人物再次移動會接續前一段的終點。路徑沿可行走格、開門與小路，走不通時在兩端淡出淡入。`components/use-place-walk.ts` 依序播放人物及持有物，單筆最多兩秒，保留完整路徑。`PixelSprite` 的俯視圖模式可以載入所選人物在素材清單登記的走路格表（#484），步行時逐格播放，缺圖時用站姿踏步。結束或中止時恢復站姿與已提交位置並通知 `WorldApp`。 |
 
 ### 帳號、存檔、儲存
 
@@ -376,7 +383,7 @@ migration 編號是 0000–0008、0013–0020，沒有 0009–0012。`drizzle/me
 | 路徑 | 頂層元件 | 主要子元件 |
 | --- | --- | --- |
 | `/` | 登入卡或 `SavePicker` | `SaveNavigation`、`SaveActions` |
-| `/new` | `OpeningWizard` | `opening-configuration-controls`、`OpeningArrangementPanel`、`city-access-editor` |
+| `/new` | `OpeningWizard`；存檔頁的「用範例開始」以 `example=corner-cafe` 開啟。`cornerCafeOpening` 在一般開局草稿內預填現行版本的四人三地與住處、工作、起點，核對後才建立存檔（#318） | `opening-configuration-controls`、`OpeningArrangementPanel`、`city-access-editor` |
 | `/character-templates` | `CharacterDraftEditor`、`CharacterTemplateEditor`、`ExampleCharacterCards` | `CharacterFormationControls`、`ModelSettingsPanel`；範例人物卡唯讀，沒有修改或刪除操作 |
 | `/scene-templates` | `SceneTemplateEditor` | |
 | `/observe?save=&view=` | `WorldApp` | 見下 |

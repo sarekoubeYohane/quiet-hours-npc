@@ -1,0 +1,31 @@
+.city-scene-layout { display: grid; gap: .75rem; min-width: 0; }
+.city-scene-layout > * { min-width: 0; }
+.city-map-panel { align-self: start; border: 1px solid #344354; border-radius: .3rem; background: #131b27; }
+.city-map-panel h3 { margin: .65rem .75rem .15rem; font-size: .9rem; color: #cbd5e5; }
+.city-map-scroll { max-height: 22rem; overflow: auto; }
+.city-map-diagram { position: relative; }
+.city-map-diagram svg { position: absolute; inset: 0; max-width: none; fill: #91b9c6; pointer-events: none; }
+.city-map-diagram polyline { fill: none; stroke: #73939f; stroke-width: 2; }
+.city-map-node, .city-map-road { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.city-map-node { padding: 3px; border: 1px solid #496071; border-radius: .35rem; background: #1b2b36; }
+.city-map-node[data-current="true"] { border: 2px solid #e3bd90; background: #3c332c; }
+.city-map-place, .city-map-person { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 0; cursor: pointer; }
+.city-map-place { height: 28px; padding: 0 .35rem; color: #edf1f5; background: transparent; font-size: .82rem; font-weight: 600; text-align: left; }
+.city-map-place[aria-current="location"]::before { content: '●'; margin-right: .3rem; color: #efc497; }
+.city-map-person { height: 22px; padding: 0 .35rem; border-radius: .2rem; background: #253a46; color: #dce9ef; font-size: .75rem; }
+.city-map-person[aria-pressed="true"] { background: #e3bd90; color: #1c2731; }
+.city-map-panel button:focus-visible, .city-place-list button:focus-visible { outline: 2px solid #efc497; outline-offset: 1px; }
+.city-map-road { transform: translate(-50%, -50%); max-width: 84px; background: #131b27; padding: 2px; color: #c0d7e4; font-size: .75rem; text-align: center; line-height: 1.25; }
+.city-map-unknown, .city-place-list { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; padding: .5rem .75rem; }
+.city-map-unknown { border-top: 1px solid #344354; font-size: .8rem; }
+.city-place-list button { border: 1px solid #506676; border-radius: .3rem; padding: .25rem .5rem; }
+.city-place-list button[aria-current="location"] { border-color: #e3bd90; color: #e3bd90; }
+section:has(> .city-scene-layout) { container-type: inline-size; }
+@container (min-width: 650px) {
+  .city-scene-layout:has(.city-map-panel) { grid-template-columns: minmax(15rem, 32%) minmax(0, 1fr); }
+}
+.opening-city-map { margin: .75rem 0; min-width: 0; }
+.opening-city-map > p { margin: .25rem .75rem; color: #becddd; font-size: .84rem; }
+.opening-city-map .city-map-diagram { background-image: linear-gradient(to right,#334154 1px,transparent 1px),linear-gradient(to bottom,#334154 1px,transparent 1px); }
+.opening-city-map button.city-map-node { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .25rem; cursor: grab; touch-action: none; user-select: none; }
+.opening-city-map button.city-map-node:active { cursor: grabbing; }

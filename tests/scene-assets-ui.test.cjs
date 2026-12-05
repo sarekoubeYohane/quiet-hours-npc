@@ -90,7 +90,8 @@ test('presentation data stays out of the world rules: only the place projection 
   const importers = name => readdirSync(lib).filter(file => file.endsWith('.ts') && file !== name + '.ts'
     && new RegExp("from '(?:\\./|@/lib/)" + name + "'").test(readFileSync(path.join(lib, file), 'utf8')));
   assert.deepEqual(importers('scene-assets'), ['place-layout.ts']);
-  assert.deepEqual(importers('place-layout'), []);
+  assert.deepEqual(importers('place-layout'), ['place-walk.ts']);
+  assert.deepEqual(importers('place-walk'), []);
 });
 
 test('the projection gives an apartment its floors, wall and nine pieces of furniture with their footprints', async () => {
@@ -302,4 +303,159 @@ test('furniture that was moved, picked up or crowded out still never overlaps, a
   for (const code of Object.keys(furniture)) assert.deepEqual([cellOf(grown, code).x, cellOf(grown, code).y], [cellOf(home, code).x, cellOf(home, code).y], code + ' keeps its cell');
   noOverlap(grown);
   assert.deepEqual(placeLayout(JSON.parse(JSON.stringify(full)), place), grown);
+});
+
+test('reopening an existing place reads the latest private template art, and a separated portion inherits only the picture', async () => {
+  const { world, place, lamp, roomId } = await apartmentWorld();
+  const { placeLayout } = load('place-layout');
+  const source = world.configuration.sceneSources[place];
+  source.shared = false;
+  source.id = 'private-layout';
+  const saved = { id: source.id, shared: false, objects: [{ id: 'desk-lamp', roomId: 'studio' }],
+    presentation: { rooms: { studio: { floor: 'floor-tile' } }, objects: { 'desk-lamp': { art: 'chair', cell: { x: 3, y: 2 }, flipped: true } } } };
+  world.objects.push({ ...lamp, id: 'new-portion', source: lamp.id, formation: { operation: 'separate', inputs: [lamp.id] } });
+  const before = JSON.stringify(world);
+  const first = placeLayout(world, place, [saved]);
+  const room = first.rooms.find(room => room.id === roomId('studio'));
+  const parent = first.objects.find(object => object.id === lamp.id);
+  const portion = first.objects.find(object => object.id === 'new-portion');
+  assert.equal(room.floor, 'floor-tile');
+  assert.deepEqual([parent.x - room.x, parent.y - room.y, parent.art, parent.flipped], [3, 2, 'chair', true]);
+  assert.equal(portion.art, 'chair');
+  assert.notDeepEqual([portion.x, portion.y], [parent.x, parent.y]);
+  delete saved.presentation.objects['desk-lamp'];
+  assert.equal(placeLayout(world, place, [saved]).objects.find(object => object.id === lamp.id).art, undefined);
+  assert.equal(JSON.stringify(world), before);
+});
+
+test('the park renders two open-air areas joined by a walkable path; indoor and mixed shared walls retain doors', async () => {
+  const { placeLayout } = load('place-layout');
+  const { world, place } = await apartmentWorld();
+  const park = load('built-in-scenes').builtInSceneTemplates.find(scene => scene.id === 'park');
+  const start = await require('./create-world-via-opening.cjs')({ load, name: '戶外公園', scene: park, roomId: 'lawn' });
+  const parkWorld = (await (await load('route').GET(new Request('https://test.invalid/api/world?save=' + start.input.id))).json()).world;
+  const outdoor = placeLayout(parkWorld, parkWorld.configuration.locations[0].id);
+  assert.deepEqual(outdoor.rooms.map(room => [room.name, room.outdoor]), [['草地', true], ['長椅區', true]]);
+  assert.deepEqual(outdoor.connections.map(link => [link.name, link.kind, link.state]), [['步道', 'path', 'open']]);
+  const [path] = outdoor.connections;
+  assert.notDeepEqual(path.points[0], path.points.at(-1), 'adjacent areas still show a visible segment');
+  const inside = (point, room) => point.x > room.x && point.x < room.x + room.w && point.y > room.y && point.y < room.y + room.h;
+  assert.ok(inside(path.points[0], outdoor.rooms.find(room => room.id === path.regions[0])));
+  assert.ok(inside(path.points.at(-1), outdoor.rooms.find(room => room.id === path.regions[1])));
+  assert.ok(!JSON.stringify(parkWorld).includes('"outdoor"'));
+  assert.equal(placeLayout(world, place).connections[0].kind, 'door');
+  world.configuration.sceneSources[place] = { id: 'private-garden', shared: false };
+  const garden = { id: 'private-garden', shared: false, objects: [], presentation: { rooms: { studio: { outdoor: true } } } };
+  assert.equal(placeLayout(world, place, [garden]).connections[0].kind, 'door');
+  garden.presentation.rooms.studio.origin = { x: 0, y: 5 };
+  garden.presentation.rooms.bathroom = { outdoor: true, origin: { x: 0, y: 0 } };
+  const stacked = placeLayout(world, place, [garden]);
+  const [verticalPath] = stacked.connections;
+  assert.equal(verticalPath.kind, 'path');
+  assert.equal(verticalPath.points[0].x, verticalPath.points.at(-1).x);
+  assert.ok(inside(verticalPath.points[0], stacked.rooms.find(room => room.id === verticalPath.regions[0])));
+  assert.ok(inside(verticalPath.points.at(-1), stacked.rooms.find(room => room.id === verticalPath.regions[1])));
+  const door = world.configuration.doors.find(door => door.regions.every(region => region.startsWith(place)));
+  world.scene.doors[door.id] = 'closed';
+  const privatePath = placeLayout(world, place, [garden]).connections[0];
+  assert.deepEqual([privatePath.kind, privatePath.state], ['path', 'closed']);
+  world.configuration.blockedRoomConnections = [door.regions];
+  assert.deepEqual(placeLayout(world, place, [garden]).connections.map(link => [link.kind, link.state]), [['path', 'blocked']]);
+});
+
+test('an automatic room keeps its door to a custom-sized room when only its neighbour has a saved position', async () => {
+  const { world, place, roomId } = await apartmentWorld();
+  const source = world.configuration.sceneSources[place];
+  source.shared = false;
+  const template = { id: source.id, shared: false, objects: [],
+    presentation: { rooms: { studio: { size: { w: 8, h: 7 }, origin: { x: 10, y: 9 } } } } };
+  const { placeLayout } = load('place-layout');
+  const layout = placeLayout(world, place, [template]);
+  const studio = layout.rooms.find(room => room.id === roomId('studio'));
+  assert.deepEqual([studio.x, studio.y, studio.w, studio.h], [10, 9, 8, 7]);
+  assert.equal(layout.connections.length, 1);
+  assert.equal(layout.connections[0].kind, 'door');
+  assert.deepEqual(placeLayout(world, place, [template]), layout);
+});
+
+test('registered runtime kinds use the catalogue image and footprint, including split portions', async t => {
+  const { world, place, roomId } = await apartmentWorld();
+  const kind = 'fixture-kind';
+  // 只在這個測試程序的素材清單登記，使用現成的兩格圖驗證佔格。
+  manifest.byKind[kind] = 'desk';
+  t.after(() => { delete manifest.byKind[kind]; });
+  const region = roomId('studio');
+  const make = (id, type, source) => item(id, id, region, {
+    kind, source, formation: { operation: type, at: 0, inputs: [source] },
+  });
+  world.objects.push(make('made', 'materialize', 'supply'), make('portion', 'separate', 'made'),
+    { ...make('unknown', 'materialize', 'supply'), kind: 'unknown-kind' },
+    item('opening-object', '額外家具', region, { kind }));
+  const layout = load('place-layout').placeLayout(world, place);
+  const byId = id => layout.objects.find(object => object.id === id);
+  for (const id of ['made', 'portion']) {
+    const { art, w, h, blocking } = byId(id);
+    assert.deepEqual([art, w, h, blocking], ['desk', 2, 1, true]);
+  }
+  assert.notDeepEqual(at(byId('made')), at(byId('portion')));
+  assert.equal(byId('unknown').art, undefined);
+  assert.equal(byId('opening-object').art, undefined);
+});
+
+test('changing the room layout, city positions and card appearance together leaves opening model messages identical', () => {
+  const task = load('opening-arrangement-model').openingArrangementTask;
+  const apartment = load('built-in-scenes').builtInSceneTemplates[0];
+  const { presentation, ...story } = apartment;
+  const card = load('example-content').exampleCharacterCards[0];
+  const draft = { body: { description: '試住', city: { places: [], characters: [] } }, sources: { cards: [card], scenes: [story] } };
+  const before = task(draft).messages;
+  draft.body.mapPositions = [{ placeId: 'home', x: 30, y: 40 }];
+  draft.sources.cards = [{ ...card, appearanceKey: 'vera' }];
+  draft.sources.scenes = [{ ...story, presentation }];
+  assert.deepEqual(task(draft).messages, before);
+});
+
+test('with the same scripted decision an authored layout leaves every event and the resulting world identical', async t => {
+  const { prepareCity } = load('city-creation');
+  const { scriptedModel } = load('scripted-model');
+  const { fixtureDecision } = require('./pursuit-fixture.cjs');
+  const { GET, POST } = load('route');
+  const card = load('example-content').exampleCharacterCards[0];
+  const apartment = load('built-in-scenes').builtInSceneTemplates[0];
+  const draft = { places: [{ id: 'home', name: '家', templateId: apartment.id, version: apartment.version }],
+    characters: [{ templateId: card.id, version: card.version, placeId: 'home', roomId: 'studio' }] };
+  const seed = load('world').seedWorld();
+  const now = Date.now();
+  let identity = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(Math, 'random', () => .5);
+  t.mock.method(crypto, 'randomUUID', () => 'aaaaaaaa-bbbb-4ccc-8ddd-' + (++identity).toString(16).padStart(12, '0'));
+  async function run(template) {
+    identity = 0;
+    const { world, preview } = await prepareCity('test-owner', draft, seed, { scenes: [template], cards: [card] });
+    assert.ok(world, JSON.stringify(preview.issues));
+    world.adjudication = { provider: 'openai', model: 'gpt-6-luna' };
+    load('store').install(world);
+    const origin = 'https://test.invalid';
+    const scope = await (await GET(new Request(origin + '/api/world'))).json();
+    const model = scriptedModel(dispatch => ({ reply: fixtureDecision(JSON.parse(dispatch.messages[1].content), {
+      type: 'reflect', target: '', content: '我想一想。', mood: '好奇', durationMinutes: 15, intents: [], attentionConditions: [], memorySelections: [],
+    }), usage: { inputTokens: 30, outputTokens: 10 } }));
+    const post = async operation => {
+      const result = await POST(new Request(origin + '/api/world', { method: 'POST', headers: { origin, 'X-World-Time-Policy': 'round-v2' },
+        body: JSON.stringify({ operationScope: scope.operationScope, worldContext: world.contextId, mode: 'openai', model: 'gpt-6-luna',
+          operationId: now + ':' + crypto.randomUUID(), ...operation }) }), { modelTransport: model });
+      const body = await result.json();
+      assert.equal(result.status, 200, JSON.stringify(body.error));
+      return body;
+    };
+    await post({ operation: 'set-model-key', key: 'fixture' });
+    const result = await post({ operation: 'advance', minutes: 5, timeContract: 'five-minute-v1' });
+    assert.ok(model.dispatches.length && result.world.turn > world.turn);
+    return { messages: model.dispatches.map(dispatch => dispatch.messages), world: result.world };
+  }
+  const rendered = await run(apartment);
+  const plain = { ...apartment };
+  delete plain.presentation;
+  assert.deepEqual(rendered, await run(plain));
 });

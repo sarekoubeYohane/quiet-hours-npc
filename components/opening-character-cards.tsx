@@ -11,7 +11,7 @@ export const defaultOpeningNeeds = { hunger: 20, thirst: 20, fatigue: 15, sleep:
 const needNames = { hunger: '飢餓', thirst: '口渴', fatigue: '體力疲勞', sleep: '睡眠需求' };
 
 export function OpeningPortrait({card}:{card:CharacterCard}) {
-  const asset = assetsForCharacter(card.id, card.id);
+  const asset = assetsForCharacter(card.id, card.id, card.appearanceKey);
   const [failed, setFailed] = useState(false);
   return asset && !failed ? <img className="opening-portrait" src={asset.avatar} alt={card.fields.name+' 的人物圖'} onError={()=>setFailed(true)}/> : null;
 }

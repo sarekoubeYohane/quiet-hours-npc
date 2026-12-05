@@ -21,6 +21,7 @@ try {
       if (name === 'cloudflare:workers') return `require(${JSON.stringify(join(directory, 'bindings.cjs'))})`;
       if (name === 'next/headers') return `require(${JSON.stringify(join(directory, 'headers.cjs'))})`;
       if (name === 'next/navigation') return '({redirect: () => { throw Error("Unexpected redirect"); }})';
+      if (name.startsWith('@/public/') && name.endsWith('.json')) return `({ default: require(${JSON.stringify(resolve(name.slice(2)))}) })`;
       if (name.startsWith('@/')) return `require(${JSON.stringify(join(directory, name.slice(2) + '.cjs'))})`;
       if (name.startsWith('.')) return `require(${JSON.stringify(resolve(dirname(output), name + '.cjs'))})`;
       return match;

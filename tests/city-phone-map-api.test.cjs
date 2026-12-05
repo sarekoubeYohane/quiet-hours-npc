@@ -75,9 +75,9 @@ test('an existing historical city phone read supplies only public map knowledge 
   }),201)).template;
   const city={
     places:[
-      {id:'origin',templateId:'default-residence',version:1,name:'白橋廣場'},
-      {id:'station',templateId:'default-residence',version:1,name:'遠岸書店'},
-      {id:'blocked',templateId:'default-residence',version:1,name:'未讀觀景台'},
+      {id:'origin',templateId:'default-residence',version:2,entryRule:'public',name:'白橋廣場'},
+      {id:'station',templateId:'default-residence',version:2,entryRule:'public',name:'遠岸書店'},
+      {id:'blocked',templateId:'default-residence',version:2,entryRule:'public',name:'未讀觀景台'},
       {id:'secret',templateId:secret.id,version:secret.version,name:'暗號宅邸'},
     ],
     characters:[reader,neighbor].map(person=>({templateId:person.id,version:person.version,placeId:'origin',roomId:'living-room'})),
