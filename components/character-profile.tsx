@@ -16,8 +16,8 @@ export default function CharacterProfile({world,character,onBack,onInteract,onAn
  return <section className="character-profile panel" aria-label="人物檔案">
   <div className="profile-toolbar"><Button variant="outline" onClick={onBack}>返回觀察</Button><span>人物檔案</span></div>
   <div className="profile-layout"><div className="profile-visual" style={{borderColor:character.color}}>
-   {asset&&!failed?<img src={asset.portrait} alt={`${character.name} 的人物圖`} onError={()=>setFailed(true)}/>:<div className="profile-fallback" role="img" aria-label={`${character.name} 的人物圖暫不可用`} style={{color:character.color}}>{character.name.slice(0,1)}</div>}
-   <p>{asset&&!failed?'角色主視覺':'人物圖暫不可用；以名字辨識角色。'}</p>
+   {asset?.portrait&&!failed?<img src={asset.portrait} alt={`${character.name} 的人物圖`} onError={()=>setFailed(true)}/>:<div className="profile-fallback" role="img" aria-label={`${character.name} 的人物圖暫不可用`} style={{color:character.color}}>{character.name.slice(0,1)}</div>}
+   <p>{asset?.portrait&&!failed?'角色主視覺':'人物圖暫不可用；以名字辨識角色。'}</p>
   </div><div className="profile-content"><h1 style={{color:character.color}}>{character.name}</h1><h2>簡介</h2><p>{character.personality}</p>
    <h2>當前狀態</h2><p>{character.plan?.journey ? '移動途中' : [worldLocations(world).find(l=>l.id===character.location)?.name||character.location,
      worldRegions(world).find(r=>r.id===regionOf(character))?.name||regionOf(character)].join(' · ')}</p><p>{character.activity}</p><p>心情：{character.mood}</p>{character.physical&&<div aria-label="身體外在狀況"><h3>身體外在狀況</h3>{Object.entries(character.physical.state).map(([key,value])=><p key={key}>{key}：{value}</p>)}</div>}

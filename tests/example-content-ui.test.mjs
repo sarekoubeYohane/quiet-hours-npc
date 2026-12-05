@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Window } from 'happy-dom';
 import { characterApiFixture } from './support/character-api-fixture.mjs';
+import { standingLooks } from './fixtures/standing-looks.mjs';
 
 const require = createRequire(import.meta.url);
 const window = new Window({ url: 'https://test.invalid/character-templates' });
@@ -61,6 +62,41 @@ test('範例人物在人物檔案與地圖顯示原本的角色圖', async () =>
   }
   assert.deepEqual(Object.fromEntries(shown), Object.fromEntries(Object.entries(artwork).map(([name, key]) => [name, `/characters/${key}/idle.png`])));
  } finally { await React.act(async () => root.unmount()); await profile.close(); await map.close(); f.db.close(); }
+});
+
+test('自訂人物在場所使用各自的站姿，缺少主圖時不會顯示其他人物', async () => {
+ const { f, world } = await exampleWorld();
+ const { Component: { CharacterAppearanceProvider, PlaceScene, CharacterProfile }, close } =
+  await component('tests/fixtures/character-appearance-views.mjs');
+ const root = createRoot(document.body.appendChild(document.createElement('div')));
+ const base = world.characters[0], appearances = {};
+ const names = ['楊懷', '徐佳', '張華', '陳和', '林開'];
+ world.characters = [...standingLooks, undefined].map((look, index) => {
+  const sourceId = 'custom-card-' + index;
+  if (look) appearances[sourceId] = look;
+  return { ...base, id: 'resident-' + index, name: names[index], profileSource: { ...base.profileSource, id: sourceId } };
+ });
+ const render = view => React.act(async () => root.render(React.createElement(CharacterAppearanceProvider, { appearances }, view)));
+ try {
+  await render(React.createElement(PlaceScene, { world, selected: '', onSelect() {} }));
+  await React.act(async () => document.querySelector('[data-place-id="'+base.location+'"]').click());
+  for (const [index, person] of world.characters.entries()) {
+   const button = document.querySelector('[data-character-id="'+person.id+'"]');
+   assert.ok(button, person.name);
+   const image = button.querySelector('img');
+   if (index < standingLooks.length) assert.equal(image?.getAttribute('src'), '/characters/'+standingLooks[index]+'/idle.png');
+   else { assert.equal(image, null); assert.equal(button.querySelector('[data-asset-use=pixel]').textContent,person.name[0]); }
+  }
+  for (const person of world.characters) {
+   await render(React.createElement(CharacterProfile, { key: person.id, world, character: person, onBack() {}, onInteract() {}, onAnalysis() {} }));
+   const profile = document.querySelector('[aria-label="人物檔案"]');
+   assert.equal(profile.querySelector('h1').textContent, person.name);
+   assert.equal(profile.querySelector('img'), null);
+   const fallback = profile.querySelector('[role=img]');
+   assert.equal(fallback.getAttribute('aria-label'), person.name+' 的人物圖暫不可用');
+   assert.equal(fallback.textContent, person.name[0]);
+  }
+ } finally { await React.act(async () => root.unmount()); await close(); f.db.close(); }
 });
 
 test('人物庫中的範例人物卡沒有修改或刪除的操作', async () => {

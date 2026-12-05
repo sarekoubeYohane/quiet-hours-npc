@@ -1,13 +1,18 @@
+import type characterManifest from '@/public/characters/manifest.json';
 import type { CharacterTemplateFields } from './character-templates';
 import type { NeedTraits } from './body-needs-policy';
 export const cardAttributeLabels = { strength:'力量', endurance:'耐力', dexterity:'靈巧', perception:'感知', appearance:'外觀' } as const;
 export const cardAttributeNames = Object.keys(cardAttributeLabels) as (keyof typeof cardAttributeLabels)[];
 export type CardAttribute = keyof typeof cardAttributeLabels;
 export type CardValues = Record<CardAttribute, number>;
-export const cardAppearanceLabels = { cass: 'Cass', vera: 'Vera', kris: 'Kris', owner: '店主' } as const;
-export type CardAppearance = keyof typeof cardAppearanceLabels;
+export const cardAppearanceKeys = [
+ 'cass', 'vera', 'kris', 'owner',
+ 'curly-blouson', 'topknot-flared-skirt', 'silver-longcoat', 'buzzcut-wide-cuffs',
+] as const satisfies readonly (keyof typeof characterManifest.characters)[];
+export type CardAppearance = typeof cardAppearanceKeys[number];
+const allowedAppearances = new Set<string>(cardAppearanceKeys);
 export const isCardAppearance = (value: unknown): value is CardAppearance =>
- typeof value === 'string' && Object.hasOwn(cardAppearanceLabels, value);
+ typeof value === 'string' && allowedAppearances.has(value);
 export type CardFormation = {
   version:'character-card-v1'; attributeVersion:2; values:CardValues; initialTotal:number; minimums:CardValues;
   capacity:number; needTraits:NeedTraits;

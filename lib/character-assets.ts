@@ -1,9 +1,18 @@
 import manifest from '@/public/characters/manifest.json';
 import { exampleCardAssetKeys } from './example-content';
 
-/** Approved #88 artwork, keyed by saved-world IDs; manifest is the shared contract. */
+/** The manifest describes the artwork available for each look. */
 export type WalkingSheet = { src: string; width: number; height: number; frames: number; columns: number; rows: number; direction: 'front-three-quarter' };
-export type CharacterAsset = { pixel: string; walk?: WalkingSheet; portrait: string; avatar: string; master: string; source: string; fallback: 'initial' };
+export type CharacterAsset = { displayName: string; pixel: string; walk?: WalkingSheet; portrait?: string; avatar?: string; master?: string; source: string; fallback: 'initial' };
+type ManifestCharacter = {
+  displayName: string;
+  pixel: { src: string; width: number; height: number };
+  walk?: unknown;
+  portrait?: { src: string };
+  avatar?: { src: string };
+  master?: { src: string };
+  source?: string;
+};
 
 function readWalkingSheet(value: unknown, pixel: { width: number; height: number }): WalkingSheet | undefined {
   if (!value || typeof value !== 'object') return;
@@ -15,11 +24,13 @@ function readWalkingSheet(value: unknown, pixel: { width: number; height: number
       width % columns || height % rows || width / columns * pixel.height !== height / rows * pixel.width) return;
   return { src, width, height, frames, columns, rows, direction };
 }
+const registered: Record<string, ManifestCharacter> = manifest.characters;
 export const characterAssets: Record<string, CharacterAsset> = Object.fromEntries(
-  Object.entries(manifest.characters).map(([id, asset]) => [id, {
-    pixel: asset.pixel.src, walk: readWalkingSheet('walk' in asset ? asset.walk : undefined, asset.pixel), portrait: asset.portrait.src,
-    avatar: asset.avatar.src, master: asset.master.src,
-    source: 'GPT ImageGen；2026-10-16 使用者選定之外觀，來源與衍生規格見角色素材文件',
+  Object.entries(registered).map(([id, asset]) => [id, {
+    displayName: asset.displayName,
+    pixel: asset.pixel.src, walk: readWalkingSheet(asset.walk, asset.pixel),
+    portrait: asset.portrait?.src, avatar: asset.avatar?.src, master: asset.master?.src,
+    source: asset.source ?? 'GPT ImageGen；2026-10-16 使用者選定之外觀，來源與衍生規格見角色素材文件',
     fallback: 'initial' as const,
   }]),
 );

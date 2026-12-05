@@ -13,7 +13,7 @@ const needNames = { hunger: '飢餓', thirst: '口渴', fatigue: '體力疲勞',
 export function OpeningPortrait({card}:{card:CharacterCard}) {
   const asset = assetsForCharacter(card.id, card.id, card.appearanceKey);
   const [failed, setFailed] = useState(false);
-  return asset && !failed ? <img className="opening-portrait" src={asset.avatar} alt={card.fields.name+' 的人物圖'} onError={()=>setFailed(true)}/> : null;
+  return asset && !failed ? <img className={asset.avatar ? 'opening-portrait' : 'opening-portrait standing-thumbnail'} src={asset.avatar ?? asset.pixel} alt={card.fields.name+' 的人物圖'} onError={()=>setFailed(true)}/> : null;
 }
 
 function Meter({name, label, value, maximum}:{name:string; label:string; value:number; maximum:number}) {

@@ -22,7 +22,8 @@ def convert(*args):
     subprocess.run(['convert', *map(str, args)], check=True)
 
 
-manifest = {'version': 1, 'characters': {}}
+catalog = root / 'public/characters/manifest.json'
+manifest = json.loads(catalog.read_text(encoding='utf-8'))
 for character, (master_id, pixel_id) in approved.items():
     out = root / 'public/characters' / character
     out.mkdir(parents=True, exist_ok=True)
@@ -40,7 +41,8 @@ for character, (master_id, pixel_id) in approved.items():
             '-trim', '+repage', '-filter', 'point', '-resize', '40x88',
             '-background', 'none', '-gravity', 'south', '-extent', '48x92',
             '-gravity', 'north', '-extent', '48x96', '-strip', out / 'idle.png')
-    manifest['characters'][character] = {
+    entry = manifest['characters'].setdefault(character, {})
+    images = {
         'master': {'src': f'/characters/{character}/master.webp', 'width': 1024, 'height': 1536,
                    'format': 'webp', 'transparent': False, 'quality': 95},
         'portrait': {'src': f'/characters/{character}/portrait.webp', 'width': 768, 'height': 1152,
@@ -51,7 +53,8 @@ for character, (master_id, pixel_id) in approved.items():
                   'format': 'png', 'transparent': True, 'frames': 1, 'columns': 1, 'rows': 1,
                   'direction': 'front-three-quarter', 'baselineY': 92,
                   'sampling': 'nearest-neighbor', 'alpha': 'binary'},
-        'fallback': 'initial', 'generatedMaster': f'exec-{master_id}.png',
-        'generatedPixel': f'exec-{pixel_id}.png',
     }
-(root / 'public/characters/manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
+    for kind, spec in images.items():
+        entry.setdefault(kind, {}).update(spec)
+    entry.update(fallback='initial', generatedMaster=master.name, generatedPixel=pixel.name)
+catalog.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

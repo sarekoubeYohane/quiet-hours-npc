@@ -1,6 +1,6 @@
 # 角色圖像接點
 
-`lib/character-assets.ts` 提供地圖人物、選卡頭像及檔案主圖。自訂人物卡形成數值後可選通用人形，或借用 Cass、Vera、Kris、店主其中一組圖像。完成卡會固定選擇。觀察頁從該局原始開局讀人物卡選圖，角色身分、姓名、外觀描述與數值仍取自角色本身。舊範例依既有 ID 對應圖片，其他未選圖人物與載圖失敗的地圖人物沿用首字。
+`lib/character-assets.ts` 提供選卡與觀察頁使用的人物圖。自訂人物卡形成數值後可選通用人形、四套範例人物圖像，或四款只有站姿的外觀。完成卡會固定選擇。觀察頁從該局原始開局讀人物卡選圖，角色身分、姓名、外觀描述與數值取自角色本身。舊範例依既有 ID 對應圖片，其他未選圖人物與載圖失敗的地圖人物沿用首字。
 
 本輪 #88 基於已合併 #96（main `0221902`）更新，清單擴充為 `master`／`portrait`／`avatar`／`pixel`。簡介與當前狀態仍取自保存世界，不補寫生活經歷。保留舊 `public/pixel/` 方便回退。
 
@@ -13,7 +13,7 @@
 
 ## 可載入檔案
 
-每位存於 `public/characters/<id>/`，URL 為 `/characters/<id>/…`；四位同規格。
+每款存於 `public/characters/<id>/`，URL 為 `/characters/<id>/…`。Cass、Vera、Kris、店主均有下列四種圖片。
 
 | 用途／檔名 | 尺寸 | 格式／透明 | 接入位置 |
 | --- | --- | --- | --- |
@@ -22,9 +22,9 @@
 | `avatar.webp` | 256×256 | WebP quality 92；不透明 | 同主圖裁切；清單提供，對照頁 80px 展示。既有輕量面板仍沿像素身份元件 |
 | `idle.png` | 48×96 | PNG RGBA；二值 alpha | 已接入地圖與輕量面板，最近鄰縮放；未知 ID／失敗沿首字 fallback |
 
-機器可讀欄位、URL、生成輸出 ID 見 [manifest](../../public/characters/manifest.json)，是載入接點的同一份來源。沒有第二套角色 UI 或地圖引擎。
+捲髮短外套、髮髻傘裙、銀髮長大衣、短髮反摺寬褲各有一張 `idle.png`，地圖顯示所選站姿，人物檔案與分析使用該人物姓名的首字。清單以 `displayName` 標示外觀名稱，`pixel` 登記站姿，`portrait`、`avatar`、`master` 依現有圖片選填。[素材清單](../../public/characters/manifest.json) · [四款站姿的來源與尺寸驗收](https://github.com/sarekoubeYohane/quiet-hours-npc/pull/482)
 
-每位現有小人 **1格、1欄、1列、前／微側站姿待機**，全圖即單幀，最後不透明列 y=91、腳底基準邊界 y=92、底留4px。四周透明留白。四位的清單只有站姿，俯視圖走路時沿用站姿踏步。
+每款現有小人 **1格、1欄、1列、前／微側站姿待機**，全圖即單幀，最後不透明列 y=91、腳底基準邊界 y=92、底留4px。四周透明留白。只登記站姿時，俯視圖走路沿用該站姿踏步。
 
 俯視圖支援同一人物在 `pixel` 旁選填 `walk`（#484）。`src` 指向整張圖，`width`、`height` 是整圖像素。`columns`、`rows` 等分格表，每幀長寬比須與該人物的站姿相同，腳底對齊站姿。`frames` 從 2 起，每列由左至右、由上往下取格，最後一列可留空格。`direction` 沿用現有的 `front-three-quarter`，水平行進時隨路線翻面。只有載入成功且尺寸符合登記的格表才會在步行期間播放，抵達或中止後顯示站姿。
 
@@ -38,7 +38,7 @@ prompt 要求 logical 32×48，工具實際回傳 1024×1536 像素風圖，不�
 
 ## 檢視與重現
 
-- `/characters/preview.html` 提供逐角色主圖／頭像／原生48×96／代表桌機30×60與窄畫面約17×33小人對照，連到全解析主圖。
-- [匯出腳本](../../tooling/verification/prepare-character-assets.py) 使用 ImageMagick，輸入原始 generated_images 目錄；無模型呼叫。實際交付檔案皆可在 repo 載入，不依賴臨時圖片網址。
+- `/characters/preview.html` 以原生 48×96、桌機 30×60 與窄畫面約 17×33 三種尺寸顯示每款站姿。有登記人物圖或頭像時一併展示，有定妝主圖時提供全尺寸連結。
+- 匯出腳本使用 ImageMagick 從原始 `generated_images` 目錄匯出 Cass、Vera、Kris、店主四套圖像，更新清單內對應檔案資訊，保留其他外觀與來源欄位。[匯出腳本](../../tooling/verification/prepare-character-assets.py)
 - [瀏覽器驗證](../../tooling/verification/browser88.mjs) 驗證所有圖片解碼、尺寸、透明、基準線、四位正式檔案頁與地圖、縮放、窄畫面及世界不變。
 - 全身主圖比例仍略修長，不能以圖反推精確身高。地圖小尺寸依髮型／服裝色塊辨識，不呈現完整指節／頸側細節。僅交付一幀基本待機，不含住宅場景或全動作動畫。
