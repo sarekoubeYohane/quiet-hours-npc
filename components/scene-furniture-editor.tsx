@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type PointerEvent } from 'react';
-import { placeRoomObjects } from '@/lib/place-layout';
+import { placeRoomObjects, type Rect } from '@/lib/place-layout';
 import { artChoices, defaultRoomSize, type TemplatePresentation } from '@/lib/scene-presentation';
 import { floorArt, objectArt, wallArt } from '@/lib/scene-assets';
 
@@ -35,6 +35,9 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
   const layout = placeRoomObjects(furniture.map(object => object.id), 0, {
     room: () => material, object: id => ({ ...presentation.objects?.[id], regionId: room.id }),
   }, room.id);
+  const gridBox = ({ x, y, w, h }: Rect) => ({
+    left: 100 * x / size.w + '%', top: 100 * y / layout.h + '%', width: 100 * w / size.w + '%', height: 100 * h / layout.h + '%',
+  });
   const selected = layout.objects.find(object => object.id === item?.id);
   function setMaterial(update: typeof material) {
     onChange({ ...presentation, rooms: { ...presentation.rooms, [room.id]: { ...material, ...update } } });
@@ -68,6 +71,7 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
       aspectRatio: size.w + '/' + layout.h, backgroundSize: (100 / size.w) + '% ' + (100 / layout.h) + '%' + ', ' + (100 / size.w) + '% ' + (100 / layout.h) + '%' + (floor ? ', 128px 128px' : ''),
       backgroundImage: 'linear-gradient(to right, #818594 1px, transparent 1px), linear-gradient(to bottom, #818594 1px, transparent 1px)' + (floor ? ', url(' + floor.src + ')' : ''),
     }}>
+      {material.rug && <span className="place-room-rug" aria-hidden="true" style={gridBox(material.rug)}/>}
       {wall && <span className="scene-furniture-wall" style={{ backgroundImage: 'url(' + wall.src + ')' }}/>}
       {layout.objects.map(placed => {
         const object = furniture.find(object => object.id === placed.id)!;
@@ -76,7 +80,7 @@ export default function SceneFurnitureEditor({ rooms, objects, presentation = {}
           onClick={() => selectItem(placed.id)}
           onPointerDown={event => { if (event.button !== 0) return; selectItem(placed.id); start.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }; event.currentTarget.setPointerCapture(event.pointerId); }}
           onPointerUp={event => drop(event, placed.id)} onPointerCancel={() => { start.current = null; }}
-          style={{ left: 100 * placed.x / size.w + '%', top: 100 * placed.y / layout.h + '%', width: 100 * placed.w / size.w + '%', height: 100 * placed.h / layout.h + '%' }}>
+          style={gridBox(placed)}>
           {asset && <img alt="" draggable={false} src={asset.src({})} style={{ transform: placed.flipped ? 'scaleX(-1)' : undefined }}/>}
           <span>{object.name || '物件'}</span>
         </button>;

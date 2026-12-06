@@ -75,6 +75,15 @@
         { "state": "電源", "src": "/scene-assets/batch-2/tv_on.png" }
       ]
     },
+    "tv-large": {
+      "src": "/scene-assets/batch-2/tv_off.png",
+      "width": 1024, "height": 1024, "scale": 4, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 166,
+      "states": [
+        { "state": "電源", "value": "關閉", "src": "/scene-assets/batch-2/tv_off.png" },
+        { "state": "電源", "src": "/scene-assets/batch-2/tv_on.png" }
+      ]
+    },
     "bookshelf": {
       "src": "/scene-assets/batch-2/bookshelf.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
