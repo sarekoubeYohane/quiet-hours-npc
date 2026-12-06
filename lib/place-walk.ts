@@ -85,7 +85,7 @@ export function placeWalks(before: World, world: World, old: PlaceLayout, curren
       to = { x: destination.x, y: destination.y };
     } else {
       const occupied = new Set([...positions].filter(([id]) => id !== actor).map(([, p]) => key(p)));
-      const spaces = standingCells(endRoom).filter(cell => !current.objects.some(obj => inside(cell, obj)));
+      const spaces = standingCells(endRoom, current.objects).filter(cell => !current.objects.some(obj => inside(cell, obj)));
       const interim = spaces.find(p => !occupied.has(key(p))) ?? spaces[0];
       if (!interim) {
         // 這名人物的中途無可畫站位，保留其已提交位置；其他人的回放仍可繼續。

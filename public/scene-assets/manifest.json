@@ -56,6 +56,11 @@
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
       "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 92
     },
+    "sofa-back": {
+      "src": "/scene-assets/variants/sofa_back.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 92
+    },
     "coffee-table": {
       "src": "/scene-assets/batch-2/coffee_table.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
