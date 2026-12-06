@@ -13,9 +13,9 @@
       "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 99
     },
     "chair": {
-      "src": "/scene-assets/batch-1/chair.png",
+      "src": "/scene-assets/batch-2/chair.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
-      "footprint": { "w": 1, "d": 1 }, "blocking": false, "baselineY": 100
+      "footprint": { "w": 1, "d": 1 }, "blocking": false, "baselineY": 87
     },
     "wardrobe": {
       "src": "/scene-assets/batch-1/wardrobe.png",
@@ -23,9 +23,9 @@
       "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 114
     },
     "fridge-small": {
-      "src": "/scene-assets/batch-1/fridge_small.png",
+      "src": "/scene-assets/batch-2/fridge_small.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
-      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 95
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 84
     },
     "lamp": {
       "src": "/scene-assets/batch-1/lamp_off.png",
@@ -37,19 +37,102 @@
       ]
     },
     "toilet": {
-      "src": "/scene-assets/batch-1/toilet.png",
+      "src": "/scene-assets/batch-2/toilet.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
-      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 108
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 93
     },
     "sink": {
-      "src": "/scene-assets/batch-1/sink.png",
+      "src": "/scene-assets/batch-2/sink.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
-      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 103
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 90
     },
     "shower": {
       "src": "/scene-assets/batch-1/shower.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
       "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 117
+    },
+    "sofa": {
+      "src": "/scene-assets/batch-2/sofa.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 92
+    },
+    "coffee-table": {
+      "src": "/scene-assets/batch-2/coffee_table.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 85
+    },
+    "tv": {
+      "src": "/scene-assets/batch-2/tv_off.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 83,
+      "states": [
+        { "state": "電源", "value": "關閉", "src": "/scene-assets/batch-2/tv_off.png" },
+        { "state": "電源", "src": "/scene-assets/batch-2/tv_on.png" }
+      ]
+    },
+    "bookshelf": {
+      "src": "/scene-assets/batch-2/bookshelf.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 113
+    },
+    "nightstand": {
+      "src": "/scene-assets/batch-2/nightstand.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 83
+    },
+    "dining-table": {
+      "src": "/scene-assets/batch-2/dining_table.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 86
+    },
+    "stove": {
+      "src": "/scene-assets/batch-2/stove_off.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 97,
+      "states": [
+        { "state": "爐火", "value": "關閉", "src": "/scene-assets/batch-2/stove_off.png" },
+        { "state": "爐火", "src": "/scene-assets/batch-2/stove_on.png" }
+      ]
+    },
+    "kitchen-sink": {
+      "src": "/scene-assets/batch-2/kitchen_sink.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 97
+    },
+    "fridge-tall": {
+      "src": "/scene-assets/batch-2/fridge_tall.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 114
+    },
+    "kitchen-counter": {
+      "src": "/scene-assets/batch-2/kitchen_counter.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 91
+    },
+    "bed-double": {
+      "src": "/scene-assets/batch-2/bed_double.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 2 }, "blocking": true, "baselineY": 113
+    },
+    "dressing-table": {
+      "src": "/scene-assets/batch-2/dressing_table.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 103
+    },
+    "standing-mirror": {
+      "src": "/scene-assets/batch-2/standing_mirror.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 108
+    },
+    "bathtub": {
+      "src": "/scene-assets/batch-2/bathtub.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 90
+    },
+    "fabric-rack": {
+      "src": "/scene-assets/batch-2/fabric_rack.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 92
     }
   },
   "floors": {

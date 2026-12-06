@@ -46,6 +46,35 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
 }, {
   id: 'family-home', version: 1, shared: true, name: '家庭住宅',
   note: '一家人共住的住宅，客廳通往廚房、兩間臥室與浴室。',
+  presentation: {
+    rooms: {
+      'living-room': { floor: 'floor-wood', wall: 'wall-plaster' },
+      kitchen: { floor: 'floor-tile', wall: 'wall-plaster' },
+      'main-bedroom': { floor: 'floor-wood', wall: 'wall-plaster' },
+      'second-bedroom': { floor: 'floor-wood', wall: 'wall-plaster' },
+      bathroom: { floor: 'floor-tile', wall: 'wall-plaster' },
+    },
+    objects: {
+      bookcase: { art: 'bookshelf', cell: { x: 0, y: 2 } },
+      sofa: { art: 'sofa', cell: { x: 2, y: 1 } },
+      'coffee-table': { art: 'coffee-table', cell: { x: 2, y: 3 } },
+      tv: { art: 'tv', cell: { x: 4, y: 2 } },
+      'dining-table': { art: 'dining-table', cell: { x: 4, y: 4 } },
+      fridge: { art: 'fridge-tall', cell: { x: 0, y: 2 } },
+      'gas-stove': { art: 'stove', cell: { x: 2, y: 1 } },
+      sink: { art: 'kitchen-sink', cell: { x: 3, y: 1 } },
+      'kitchen-counter': { art: 'kitchen-counter', cell: { x: 4, y: 1 } },
+      'double-bed': { art: 'bed-double', cell: { x: 3, y: 1 } },
+      'main-wardrobe': { art: 'wardrobe', cell: { x: 0, y: 2 } },
+      'dressing-table': { art: 'dressing-table', cell: { x: 2, y: 1 } },
+      'single-bed': { art: 'bed-single', cell: { x: 5, y: 1 } },
+      'second-wardrobe': { art: 'wardrobe', cell: { x: 0, y: 2 } },
+      desk: { art: 'desk', cell: { x: 2, y: 2 } },
+      toilet: { art: 'toilet', cell: { x: 1, y: 1 } },
+      washbasin: { art: 'sink', cell: { x: 3, y: 1 } },
+      bathtub: { art: 'bathtub', cell: { x: 4, y: 2 } },
+    },
+  },
   access: { building: 'residents', rooms: {} },
   rooms: [
     { id: 'living-room', name: '客廳' },
@@ -106,6 +135,16 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
 }, {
   id: 'restaurant', version: 1, shared: true, name: '餐館',
   note: '用餐區對外開放，廚房供員工備餐。',
+  presentation: {
+    objects: {
+      'window-table': { art: 'dining-table', cell: { x: 0, y: 2 } },
+      'wall-table': { art: 'dining-table', cell: { x: 4, y: 2 } },
+      fridge: { art: 'fridge-tall', cell: { x: 0, y: 2 } },
+      stove: { art: 'stove', cell: { x: 2, y: 1 } },
+      sink: { art: 'kitchen-sink', cell: { x: 3, y: 1 } },
+      'prep-counter': { art: 'kitchen-counter', cell: { x: 4, y: 1 } },
+    },
+  },
   access: { building: 'public', rooms: { kitchen: 'workers' } },
   rooms: [
     { id: 'dining-room', name: '用餐區' },
@@ -128,6 +167,12 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
 }, {
   id: 'office', version: 1, shared: true, name: '辦公室',
   note: '辦公區連著會議室與茶水間，供員工工作。',
+  presentation: {
+    objects: {
+      'mini-fridge': { art: 'fridge-small', cell: { x: 2, y: 1 } },
+      sink: { art: 'kitchen-sink', cell: { x: 4, y: 1 } },
+    },
+  },
   access: { building: 'workers', rooms: {} },
   rooms: [
     { id: 'work-area', name: '辦公區' },
