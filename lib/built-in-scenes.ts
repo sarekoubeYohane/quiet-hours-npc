@@ -57,8 +57,8 @@ export const builtInSceneTemplates: readonly SceneTemplate[] = [{
     objects: {
       // 西側沙發朝向電視，東側餐桌就近從廚房上菜；兩間臥室的門接到沙發後方的走道。
       tv: { art: 'tv-large', cell: { x: 2, y: 1 } },
-      bookcase: { art: 'bookshelf', cell: { x: 1, y: 2 } },
-      'coffee-table': { art: 'coffee-table', cell: { x: 2, y: 3 } },
+      bookcase: { art: 'bookshelf-wall-left', cell: { x: 0, y: 4 } },
+      'coffee-table': { art: 'coffee-table-centered', cell: { x: 2, y: 3 } },
       sofa: { art: 'sofa-back', cell: { x: 2, y: 5 } },
       'dining-table': { art: 'dining-table', cell: { x: 6, y: 2 } },
       fridge: { art: 'fridge-tall', cell: { x: 5, y: 2 } },
