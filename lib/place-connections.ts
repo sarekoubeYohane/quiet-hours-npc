@@ -3,7 +3,7 @@ import { worldDoors } from './world-configuration';
 
 export type Cell = { x: number; y: number };
 export type Rect = Cell & { w: number; h: number };
-export type RoomLayout = Rect & { id: string; name: string; floor?: string; wall?: string; outdoor?: boolean };
+export type RoomLayout = Rect & { id: string; name: string; floor?: string; wall?: string; outdoor?: boolean; rug?: Rect };
 
 type RoomLink = { id: string; name: string; regions: [string, string]; state: 'open' | 'closed' | 'blocked' };
 type Wall = { at: Cell; axis: 'vertical' | 'horizontal' };

@@ -131,6 +131,10 @@ test('the actual editor saves, reopens and changes a multi-room scene template',
     });
   };
   try {
+    const id = crypto.randomUUID();
+    const furnished = { id, version: 0, name: '有地毯的客廳', note: '', rooms: [{ id: 'living', name: '客廳' }], connections: [], objects: [],
+      presentation: { rooms: { living: { size: { w: 6, h: 5 }, rug: { x: 1, y: 3, w: 5, h: 2 } } } } };
+    assert.equal((await send('POST', furnished)).status, 201);
     await React.act(async () => root.render(React.createElement(SceneTemplateEditor)));
     await click('新增場景範本');
     await enter('場所名稱', '雨巷書房');
@@ -163,6 +167,13 @@ test('the actual editor saves, reopens and changes a multi-room scene template',
     await click('雨巷書房');
     assert.equal(document.querySelector('[aria-label="物件 1 名稱"]').value, '木桌');
     assert.ok(document.querySelector('[aria-label="預設場景美術"]'));
+
+    await click('有地毯的客廳');
+    await enter('房間尺寸', 'small');
+    await click('保存場景範本');
+    const resized = (await (await send('GET')).json()).templates.find(template => template.id === id).presentation.rooms.living;
+    assert.deepEqual(resized.size, { w: 4, h: 4 });
+    assert.deepEqual(resized.rug, { x: 0, y: 2, w: 4, h: 2 });
   } finally {
     await React.act(async () => root.unmount());
     globalThis.fetch = fetch;
@@ -225,10 +236,15 @@ test('authors can save optional room art and object cells; invalid placements id
   const id = crypto.randomUUID();
   const draft = { id, version: 0, name: '有擺設的房間', note: '', rooms: [{ id: 'room', name: '書房' }],
     objects: [{ id: 'desk', name: '木書桌', roomId: 'room', state: {} }], connections: [],
-    presentation: { rooms: { room: { floor: 'floor-wood' } }, objects: { desk: { art: 'desk', cell: { x: 2, y: 2 } } } } };
+    presentation: { rooms: { room: { floor: 'floor-wood', rug: { x: 1, y: 1, w: 3, h: 2 } } }, objects: { desk: { art: 'desk', cell: { x: 2, y: 2 } } } } };
   assert.equal((await send('POST', draft)).status, 201);
   const loaded = (await (await send('GET')).json()).templates.find(template => template.id === id);
   assert.deepEqual(loaded.presentation, draft.presentation);
+  const tooWide = structuredClone(draft);
+  tooWide.presentation.rooms.room.rug.w = 6;
+  const rugOutsideRoom = await send('POST', { ...tooWide, version: 1 });
+  assert.equal(rugOutsideRoom.status, 400);
+  assert.match((await rugOutsideRoom.json()).error, /書房/);
   draft.presentation.objects.desk.cell.x = 5;
   const invalid = await send('POST', { ...draft, version: 1 });
   assert.equal(invalid.status, 400);

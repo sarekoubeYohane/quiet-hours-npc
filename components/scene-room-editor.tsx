@@ -57,6 +57,12 @@ export default function SceneRoomEditor({ rooms, connections, objects, presentat
       for (const displayed of layout) next[displayed.id] = { ...next[displayed.id], origin: { x: displayed.x, y: displayed.y } };
     }
     next[id] = { ...next[id], ...values };
+    const rug = next[id].rug;
+    if (values.size && rug) {
+      // 地毯跟隨房間尺寸；縮小房間時，先平移，空間仍不足才縮短。
+      const w = Math.min(rug.w, values.size.w), h = Math.min(rug.h, values.size.h);
+      next[id].rug = { x: Math.min(rug.x, values.size.w - w), y: Math.min(rug.y, values.size.h - h), w, h };
+    }
     onChange({ ...presentation, rooms: next });
   }
   function drop(event: PointerEvent<HTMLButtonElement>) {

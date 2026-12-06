@@ -223,6 +223,13 @@ test('a saved family home draws its furniture in all five rooms and updates the 
         assert.equal(image(code), (originalArt.has(file) ? batch : homeBatch) + file + '.png', code);
       }
     }
+    const livingRoom = layout.rooms.find(room => room.id === place + ':room:living-room');
+    const rug = drawnRoom(livingRoom.id).querySelector('.place-room-rug[aria-hidden="true"]');
+    assert.ok(rug, 'the seating rug renders beneath the living room furniture');
+    assert.equal(document.querySelectorAll('[data-place-map] .place-room-rug').length, 1);
+    for (const [property, value] of Object.entries(load('place-layout').cellBox(livingRoom.rug))) {
+      assert.equal(pixels(rug.style[property]), value, 'rug ' + property);
+    }
     for (const [code, state, file] of [['tv', '電源', 'tv'], ['gas-stove', '爐火', 'stove']]) {
       const object = world.objects.find(entry => entry.id === objectId(code));
       for (const [value, variant] of [['開啟', 'on'], ['關閉', 'off']]) {
@@ -233,6 +240,41 @@ test('a saved family home draws its furniture in all five rooms and updates the 
       }
     }
   } finally { await ui.close(); }
+});
+
+test('the saved home has a continuous kitchen worktop, dining near the kitchen and beds along the back walls', async () => {
+  const world = await familyHomeWorld();
+  const place = world.configuration.locations[0].id;
+  const layout = load('place-layout').placeLayout(world, place);
+  const room = code => layout.rooms.find(entry => entry.id === place + ':room:' + code);
+  const item = code => layout.objects.find(entry => entry.id === place + ':object:' + code);
+
+  const kitchen = room('kitchen');
+  const units = ['sink', 'kitchen-counter', 'gas-stove'].map(item).sort((a, b) => a.x - b.x);
+  for (const unit of units) {
+    assert.equal(unit.y, units[0].y, unit.id + ' lines up with the worktop');
+    assert.ok(unit.y <= kitchen.y + 1, unit.id + ' is along the back wall');
+  }
+  for (let i = 1; i < units.length; i++) {
+    assert.equal(units[i - 1].x + units[i - 1].w, units[i].x, 'adjacent units meet without a gap');
+  }
+
+  const door = layout.connections.find(connection => connection.regions.includes(kitchen.id));
+  const distanceToKitchen = furniture => Math.abs(furniture.x + furniture.w / 2 - door.at.x)
+    + Math.abs(furniture.y + furniture.h / 2 - door.at.y);
+  const diningDistance = distanceToKitchen(item('dining-table'));
+  for (const code of ['tv', 'coffee-table', 'sofa']) {
+    assert.ok(diningDistance < distanceToKitchen(item(code)), 'dining is closer to the kitchen door than ' + code);
+  }
+  const living = room('living-room');
+  const rugCells = new Set(occupied([{ ...living.rug, x: living.x + living.rug.x, y: living.y + living.rug.y }]));
+  for (const code of ['coffee-table', 'sofa']) {
+    assert.ok(occupied([item(code)]).every(cell => rugCells.has(cell)), code + ' is on the seating rug');
+  }
+  assert.ok(occupied([item('dining-table')]).every(cell => !rugCells.has(cell)), 'dining stays outside the seating group');
+  for (const [bed, bedroom] of [['double-bed', 'main-bedroom'], ['single-bed', 'second-bedroom']]) {
+    assert.ok(item(bed).y <= room(bedroom).y + 1, bed + ' headboard is at the back of the room');
+  }
 });
 
 test('all four doors in a furnished family home allow the character to walk there and back', async () => {
@@ -266,6 +308,10 @@ test('the living room sofas face the television across the coffee table', () => 
     const { sofa, tv, [tableId]: table } = sharedSceneTemplates.find(scene => scene.id === sceneId).presentation.objects;
     assert.equal(objectArt(sofa.art).src({}), sofaBack);
     assert.ok(tv.cell.y < table.cell.y && table.cell.y < sofa.cell.y, sceneId);
+    if (sceneId === 'family-home') {
+      const centerX = item => item.cell.x + objectArt(item.art).footprint.w / 2;
+      assert.equal(centerX(tv), centerX(sofa), 'the television is centered across both sofa seats');
+    }
     for (const item of [tv, table]) {
       assert.ok(item.cell.x >= sofa.cell.x && item.cell.x < sofa.cell.x + objectArt(sofa.art).footprint.w, sceneId);
     }

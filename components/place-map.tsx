@@ -77,6 +77,7 @@ export default function PlaceMap({ world, layout, placeId, selected, onSelect, o
         return <div key={room.id} className="place-room" role="group" aria-label={room.name}
           data-room-id={room.id} data-outdoor={room.outdoor || undefined} data-floor={index % 3} data-floor-art={floor?.code} data-wall-art={wall?.code}
           style={{ ...box, ...roomArtStyle(box, floor, wall) } as CSSProperties}>
+          {room.rug && <span aria-hidden="true" className="place-room-rug" style={cellBox(room.rug)} />}
           {!room.outdoor && <span aria-hidden="true" className="place-room-walls" style={wallStyle(holes)} />}
           <span className="place-room-name" aria-hidden="true" style={roomNameStyle(room.name, box.width, holes)} title={room.name}>{room.name}</span>
         </div>;

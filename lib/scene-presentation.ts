@@ -8,11 +8,14 @@ export const maxRoomOrigin = 128;
 export const maxRoomSide = 32;
 const side = z.number().int().min(2).max(maxRoomSide);
 const originAxis = z.number().int().min(0).max(maxRoomOrigin);
+const rugCell = z.number().int().min(0).max(maxRoomSide - 1);
+const rugSide = z.number().int().min(1).max(maxRoomSide);
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/);
 const roomArt = z.object({
   floor: identifier.optional(), wall: identifier.optional(), outdoor: z.boolean().optional(),
   size: z.object({ w: side, h: side }).strict().optional(),
   origin: z.object({ x: originAxis, y: originAxis }).strict().optional(),
+  rug: z.object({ x: rugCell, y: rugCell, w: rugSide, h: rugSide }).strict().optional(),
 }).strict();
 const cell = z.object({ x: z.number().int().safe(), y: z.number().int().safe() }).strict();
 export const presentationSchema = z.object({
@@ -29,8 +32,11 @@ export function presentationIssue({ rooms, objects, presentation }: Scene) {
   for (const [id, art] of Object.entries(presentation.rooms ?? {})) {
     const room = rooms.find(room => room.id === id);
     if (!room) return '擺設指定的房間已移除。';
+    const size = art.size ?? defaultRoomSize;
+    if (art.rug && (art.rug.x + art.rug.w > size.w || art.rug.y + art.rug.h > size.h))
+      return room.name + '的地毯超出房間範圍。';
     if (art.origin) {
-      const rect = { ...art.origin, ...(art.size ?? defaultRoomSize), name: room.name };
+      const rect = { ...art.origin, ...size, name: room.name };
       const other = fixed.find(r => rect.x < r.x + r.w && r.x < rect.x + rect.w && rect.y < r.y + r.h && r.y < rect.y + rect.h);
       if (other) return room.name + '與' + other.name + '的房間範圍重疊。';
       fixed.push(rect);
