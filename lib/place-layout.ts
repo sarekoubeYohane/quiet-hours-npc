@@ -26,14 +26,32 @@ export function cellBox(cell: Cell & Partial<Pick<Rect, 'w' | 'h'>>) {
   return { left: cell.x * tileSize, top: cell.y * tileSize, width: (cell.w ?? 1) * tileSize, height: (cell.h ?? 1) * tileSize };
 }
 
-// 先站彼此隔一格的位置，人多了才補中間，最後才用到貼牆的格子。
+// 同一區內先站彼此隔一格的位置，人多了才補中間。
 const standingRank = (dx: number, dy: number) => [3, 2, 1, 0][(dx % 2) * 2 + (dy % 2)];
 function rankedCells(room: Rect, rank: (dx: number, dy: number) => number): Cell[] {
   const cells: (Cell & { rank: number })[] = [];
   for (let dy = 0; dy < room.h; dy++) for (let dx = 0; dx < room.w; dx++) cells.push({ x: room.x + dx, y: room.y + dy, rank: rank(dx, dy) });
   return cells.sort((a, b) => a.rank - b.rank || a.y - b.y || a.x - b.x).map(({ x, y }) => ({ x, y }));
 }
-export const standingCells = (room: Rect) => rankedCells(room, standingRank);
+export function standingCells(room: Rect & { outdoor?: boolean; id?: string }, objects: readonly ObjectCell[] = []) {
+  if (room.outdoor) return rankedCells(room, standingRank);
+  // 人物頭部與高家具可能各自延伸到前一格。同一房間裡優先留出家具前後的一格。
+  const besideFurniture = new Set<string>();
+  for (const item of objects) {
+    if (!item.blocking || item.roomId !== room.id) continue;
+    for (let x = item.x; x < item.x + item.w; x++) {
+      besideFurniture.add(key({ x, y: item.y - 1 }));
+      besideFurniture.add(key({ x, y: item.y + item.h }));
+    }
+  }
+  return rankedCells(room, (dx, dy) => {
+    // 人物高過腳下的格子。室內先留出背牆與房名下方的一列，側牆與門檻也排在空曠地板之後。
+    // 小房間與人潮仍可依序用到所有空格。
+    const wallRank = dy === 0 ? 3 : dy === 1 ? 2 : (dx === 0 || dx === room.w - 1 || dy === room.h - 1) ? 1 : 0;
+    const beside = besideFurniture.has(key({ x: room.x + dx, y: room.y + dy }));
+    return wallRank * 8 + (beside ? 4 : 0) + standingRank(dx, dy);
+  });
+}
 // 物件的順序與人物相反：先用人物最後才會站的格子，所以東西不多時，物件出現或消失不會擠動人物。
 // 最上面一列畫著矮牆，留到最後才放。
 const objectCells = (room: Rect) => rankedCells(room, (dx, dy) => (dy ? 3 - standingRank(dx, dy) : 4));
@@ -80,7 +98,7 @@ export function placeLayout(world: Pick<World, 'configuration' | 'characters' | 
   // 人物站剩下的空格；家具佔用的每一格都不站人（多格的家具也一樣）。
   const taken = new Set(objects.flatMap(footprintCells).map(key));
   const characters = rooms.flatMap(room => {
-    const cells = standingCells(room).filter(cell => !taken.has(key(cell)));
+    const cells = standingCells(room, objects).filter(cell => !taken.has(key(cell)));
     // 人物依代號排序，世界內人物的保存順序不影響誰站哪一格。
     return [...occupants.get(room.id)!].sort(byId).map((id, index) => ({ id, roomId: room.id, ...cells[index], holding: [...(holding.get(id) ?? [])].sort(byId) }));
   });

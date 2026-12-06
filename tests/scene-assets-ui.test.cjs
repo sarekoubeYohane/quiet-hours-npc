@@ -11,6 +11,7 @@ const manifest = require('../public/scene-assets/manifest.json');
 
 const batch = '/scene-assets/batch-1/';
 const homeBatch = '/scene-assets/batch-2/';
+const sofaBack = '/scene-assets/variants/sofa_back.png';
 // 套房使用第一批地板、牆和家具，以及第二批的四張縮小重製家具。
 const furniture = {
   'single-bed': { src: batch + 'bed_single.png', w: 1, h: 2, blocking: true },
@@ -186,12 +187,16 @@ test('the lamp is drawn switched off or on according to its power state', async 
   assert.equal(objectArt('lamp').src({}), batch + 'lamp_off.png');
 });
 
-test('a saved family home draws its furniture in all five rooms and updates the television and stove from world state', async () => {
+async function familyHomeWorld() {
   load('store').install(load('world').seedWorld());
   const scene = load('scene-templates').sharedSceneTemplates.find(template => template.id === 'family-home');
   const start = await require('./create-world-via-opening.cjs')({ load, name: '家庭住宅家具', scene, roomId: 'living-room' });
   const response = await load('route').GET(new Request('https://test.invalid/api/world?save=' + start.input.id));
-  const { world } = await response.json();
+  return (await response.json()).world;
+}
+
+test('a saved family home draws its furniture in all five rooms and updates the television and stove from world state', async () => {
+  const world = await familyHomeWorld();
   const place = world.configuration.locations[0].id;
   const layout = load('place-layout').placeLayout(world, place);
   noOverlap(layout);
@@ -201,13 +206,14 @@ test('a saved family home draws its furniture in all five rooms and updates the 
   try {
     await ui.render(world);
     const rooms = {
-      'living-room': { sofa: 'sofa', 'coffee-table': 'coffee_table', tv: 'tv_off', 'dining-table': 'dining_table', bookcase: 'bookshelf' },
+      'living-room': { 'coffee-table': 'coffee_table', tv: 'tv_off', 'dining-table': 'dining_table', bookcase: 'bookshelf' },
       kitchen: { 'gas-stove': 'stove_off', sink: 'kitchen_sink', fridge: 'fridge_tall', 'kitchen-counter': 'kitchen_counter' },
       'main-bedroom': { 'double-bed': 'bed_double', 'main-wardrobe': 'wardrobe', 'dressing-table': 'dressing_table' },
       'second-bedroom': { 'single-bed': 'bed_single', desk: 'desk', 'second-wardrobe': 'wardrobe' },
       bathroom: { toilet: 'toilet', washbasin: 'sink', bathtub: 'bathtub' },
     };
     const originalArt = new Set(['wardrobe', 'desk', 'bed_single']);
+    assert.equal(image('sofa'), sofaBack);
     for (const [room, furnishings] of Object.entries(rooms)) {
       const roomNode = drawnRoom(place + ':room:' + room);
       assert.equal(roomNode.getAttribute('data-floor-art'), ['kitchen', 'bathroom'].includes(room) ? 'floor-tile' : 'floor-wood');
@@ -229,13 +235,50 @@ test('a saved family home draws its furniture in all five rooms and updates the 
   } finally { await ui.close(); }
 });
 
+test('all four doors in a furnished family home allow the character to walk there and back', async () => {
+  const original = await familyHomeWorld();
+  const place = original.configuration.locations[0].id;
+  const layout = world => load('place-layout').placeLayout(world, place);
+  const { placeWalks } = load('place-walk');
+  const doors = layout(original).connections;
+  assert.equal(doors.length, 4);
+  for (const door of doors) {
+    assert.equal(door.kind, 'door');
+    for (const [fromRegion, toRegion] of [door.regions, [...door.regions].reverse()]) {
+      const before = structuredClone(original);
+      before.characters[0].region = fromRegion;
+      const after = structuredClone(before);
+      after.turn++;
+      after.characters[0].region = toRegion;
+      after.events.push({ id: 'test-crossing', kind: 'move', actor: before.characters[0].id,
+        scene: { from: place, to: place, fromRegion, toRegion } });
+      const [walk] = placeWalks(before, after, layout(before), layout(after), place);
+      assert.equal(walk?.kind, 'walk', fromRegion + ' → ' + toRegion);
+      assert.ok(walk.points.some(point => point.x + 0.5 === door.at.x && point.y + 0.5 === door.at.y), door.name);
+    }
+  }
+});
+
+test('the living room sofas face the television across the coffee table', () => {
+  const { sharedSceneTemplates } = load('scene-templates');
+  const { objectArt } = load('scene-assets');
+  for (const [sceneId, tableId] of [['family-home', 'coffee-table'], ['default-residence', 'table']]) {
+    const { sofa, tv, [tableId]: table } = sharedSceneTemplates.find(scene => scene.id === sceneId).presentation.objects;
+    assert.equal(objectArt(sofa.art).src({}), sofaBack);
+    assert.ok(tv.cell.y < table.cell.y && table.cell.y < sofa.cell.y, sceneId);
+    for (const item of [tv, table]) {
+      assert.ok(item.cell.x >= sofa.cell.x && item.cell.x < sofa.cell.x + objectArt(sofa.art).footprint.w, sceneId);
+    }
+  }
+});
+
 test('shared homes, the restaurant kitchen and the office use the artwork matched to each furnishing', () => {
   const { sharedSceneTemplates } = load('scene-templates');
   const { objectArt, placePresentation } = load('scene-assets');
   const { presentationIssue } = load('scene-presentation');
   for (const scene of sharedSceneTemplates) assert.equal(presentationIssue(scene), undefined, scene.name);
   const scenes = {
-    'default-residence': { sofa: 'sofa', table: 'coffee_table', tv: 'tv_off', bookcase: 'bookshelf', nightstand: 'nightstand' },
+    'default-residence': { table: 'coffee_table', tv: 'tv_off', bookcase: 'bookshelf', nightstand: 'nightstand' },
     'example-kris-home': { 'low-table': 'coffee_table', bookcase: 'bookshelf' },
     'example-vera-home': { 'fabric-rack': 'fabric_rack', mirror: 'standing_mirror' },
     restaurant: { 'window-table': 'dining_table', 'wall-table': 'dining_table', stove: 'stove_off', sink: 'kitchen_sink', fridge: 'fridge_tall', 'prep-counter': 'kitchen_counter' },

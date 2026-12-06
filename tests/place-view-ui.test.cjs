@@ -104,6 +104,31 @@ test('each character stands on a cell of the room they are in, one per cell', ()
   assert.equal(new Set(layout.characters.map(cell => cell.x + ',' + cell.y)).size, layout.characters.length, 'nobody shares a cell');
 });
 
+test('standing positions leave back walls, room names and thresholds clear while interior floor cells are available', () => {
+  const { placeLayout, standingCells } = build('place-layout');
+  const world = configuredWorld();
+  for (const id of ['a', 'b', 'c']) world.characters.push(person(id, id, 'studio', 'lobby'));
+  const layout = placeLayout(world, 'studio');
+  for (const cell of layout.characters) {
+    const room = layout.rooms.find(entry => entry.id === cell.roomId);
+    assert.ok(cell.y >= room.y + 2 && cell.y < room.y + room.h - 1, cell.id);
+    assert.ok(cell.x > room.x && cell.x < room.x + room.w - 1, cell.id);
+  }
+  const tinyRoom = { x: 7, y: 3, w: 2, h: 2 };
+  const tiny = standingCells(tinyRoom);
+  assert.equal(tiny.length, 4);
+  assert.ok(tiny.every(cell => inside(cell, tinyRoom)));
+  assert.equal(tiny[0].y, tinyRoom.y + 1);
+  const lawn = { x: 0, y: 0, w: 6, h: 5, outdoor: true };
+  assert.deepEqual(standingCells(lawn)[0], { x: 1, y: 1 });
+  const room = { ...lawn, id: 'room', outdoor: false };
+  const fridge = { x: 1, y: 2, w: 1, h: 1, blocking: true, roomId: room.id };
+  assert.deepEqual(standingCells(room)[0], { x: 1, y: 3 });
+  const positions = standingCells(room, [fridge]);
+  assert.deepEqual(positions[0], { x: 3, y: 3 }, 'leave the space in front of the fridge clear');
+  assert.ok(positions.some(cell => cell.x === 1 && cell.y === 3), 'a crowd can still use this cell');
+});
+
 test('a crowded room grows instead of stacking or dropping people', () => {
   const { placeLayout } = build('place-layout');
   const world = configuredWorld();
@@ -136,6 +161,54 @@ test('grid cells turn into screen boxes in one place', () => {
 const { mount } = require('./fixtures/place-view-mount.cjs');
 const view = label => [...document.querySelectorAll('[aria-label="場所檢視方式"] button')].find(button => button.textContent === label);
 const pixels = value => Number(String(value).replace('px', ''));
+
+test('shared walls have a one-tile doorway cut into each side, with continuous floor underneath', async () => {
+  const ui = await mount();
+  try {
+    const world = connectedWorld(['a', 'b', 'c'], [['a', 'b'], ['a', 'c']]);
+    await ui.render(world);
+    const { placeLayout, tileSize } = build('place-layout');
+    const layout = placeLayout(world, 'studio');
+    assert.deepEqual(layout.connections.map(link => link.axis).sort(), ['horizontal', 'vertical']);
+    for (const link of layout.connections) {
+      for (const id of link.regions) {
+        const room = layout.rooms.find(entry => entry.id === id);
+        const roomNode = document.querySelector('[data-place-map] [data-room-id="' + id + '"]');
+        const mask = roomNode.querySelector('.place-room-walls').style.mask;
+        const x = (link.at.x - room.x) * tileSize, y = (link.at.y - room.y) * tileSize;
+        const opening = link.axis === 'vertical' ? `${x - 12}px ${y - tileSize / 2}px / 24px ${tileSize}px`
+          : `${x - tileSize / 2}px ${y - 8}px / ${tileSize}px ${tileSize}px`;
+        assert.ok(mask.includes(opening), link.id + ' cut in ' + id);
+        assert.equal(roomNode.style.mask, '', 'the floor fills the doorway');
+      }
+    }
+  } finally { await ui.close(); }
+});
+
+test('a top-left doorway leaves room for the name and overlapping door apertures combine at the corner', async t => {
+  const ui = await mount();
+  try {
+    const ids = ['center', 'north', 'west'].map(code => 'studio:room:' + code);
+    const world = connectedWorld(ids, [[ids[0], ids[1]], [ids[0], ids[2]]]);
+    world.configuration.regions[0].name = '客廳';
+    world.configuration.sceneSources = { studio: { id: 'corner-doors', shared: false } };
+    const template = { id: 'corner-doors', shared: false, objects: [], presentation: { rooms: {
+      center: { origin: { x: 2, y: 2 }, size: { w: 3, h: 3 } },
+      north: { origin: { x: 0, y: 0 }, size: { w: 3, h: 2 } },
+      west: { origin: { x: 0, y: 2 }, size: { w: 2, h: 2 } },
+    } } };
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ accountScope: 'account-operations:test', templates: [template] }));
+    await ui.render(world, 'test');
+    const center = document.querySelector('[data-room-id="' + ids[0] + '"]');
+    const name = center.querySelector('.place-room-name');
+    assert.ok(parseFloat(name.style.left) >= 48, 'the north door spans the first tile');
+    assert.ok(parseFloat(name.style.left) + parseFloat(name.style.maxWidth) <= 144);
+    const mask = center.querySelector('.place-room-walls').style.mask;
+    assert.match(mask, /100% 100% no-repeat subtract/);
+    assert.match(mask, /0px -8px \/ 48px 48px no-repeat add/);
+    assert.match(mask, /-12px 24px \/ 24px 48px no-repeat add/);
+  } finally { await ui.close(); }
+});
 
 test('the map names each door or path and changes its appearance with the world', async () => {
   const ui = await mount();

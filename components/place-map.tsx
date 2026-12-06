@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { observedActivityStatus } from '@/lib/observed-activity';
-import { cellBox, type PlaceLayout } from '@/lib/place-layout';
+import { cellBox, tileSize, type PlaceLayout, type Rect, type RoomLayout } from '@/lib/place-layout';
 import { floorArt, wallArt, type FloorArt, type WallArt } from '@/lib/scene-assets';
 import type { World } from '@/lib/world';
 import { PixelSprite } from './pixel-sprite';
@@ -26,6 +26,44 @@ function roomArtStyle(box: { left: number; top: number }, floor?: FloorArt, wall
   };
 }
 
+// 只裁掉門口的牆，讓兩側各自的地板直接通往門檻。地板圖與房名留在裁切層之外。
+function roomDoorways(room: RoomLayout, connections: PlaceLayout['connections']) {
+  const holes: Rect[] = [];
+  for (const link of connections) {
+    if (link.kind !== 'door' || !link.regions.includes(room.id)) continue;
+    const x = (link.at.x - room.x) * tileSize, y = (link.at.y - room.y) * tileSize;
+    const halfWidth = tileSize / 2;
+    if (link.axis === 'vertical') {
+      holes.push({ x: x - 12, y: y - halfWidth, w: 24, h: tileSize });
+    } else {
+      holes.push({ x: x - halfWidth, y: y - 8, w: tileSize, h: tileSize });
+    }
+  }
+  return holes;
+}
+
+function wallStyle(holes: Rect[]): CSSProperties | undefined {
+  if (!holes.length) return;
+  // 先合併所有門口，再從整面牆扣一次；兩個轉角門洞的交集也能通透。
+  const paint = 'linear-gradient(black, black)';
+  return { mask: [`${paint} 0 0 / 100% 100% no-repeat subtract`,
+    ...holes.map(h => `${paint} ${h.x}px ${h.y}px / ${h.w}px ${h.h}px no-repeat add`)].join(', ') };
+}
+
+function roomNameStyle(name: string, width: number, holes: Rect[]): CSSProperties | undefined {
+  const acrossTitle = holes.filter(h => h.y < 24 && h.y + h.h > 4).sort((a, b) => a.x - b.x);
+  if (!acrossTitle.length) return;
+  const inset = 6, needed = Math.min(width - inset * 2, name.length * 12 + 12);
+  let left = inset;
+  for (const h of acrossTitle) {
+    if (h.x - left - inset >= needed) return { left, maxWidth: h.x - left - inset };
+    left = Math.max(left, h.x + h.w + inset);
+  }
+  if (width - left - inset >= needed) return { left, maxWidth: width - left - inset };
+  // 整段背牆都太短時，把名稱放到門檻下方，左右留出側門的寬度。
+  return { top: tileSize + 4, left: 16, maxWidth: width - 32 };
+}
+
 export default function PlaceMap({ world, layout, placeId, selected, onSelect, onPlayingChange }: {
   world: World; layout: PlaceLayout; placeId: string; selected: string; onSelect: (id: string) => void; onPlayingChange?: (playing: boolean) => void;
 }) {
@@ -35,10 +73,12 @@ export default function PlaceMap({ world, layout, placeId, selected, onSelect, o
     <div ref={map} className="place-map" data-place-map style={{ width: size.width, height: size.height }}>
       {layout.rooms.map((room, index) => {
         const box = cellBox(room), floor = floorArt(room.floor), wall = wallArt(room.wall);
+        const holes = roomDoorways(room, layout.connections);
         return <div key={room.id} className="place-room" role="group" aria-label={room.name}
           data-room-id={room.id} data-outdoor={room.outdoor || undefined} data-floor={index % 3} data-floor-art={floor?.code} data-wall-art={wall?.code}
           style={{ ...box, ...roomArtStyle(box, floor, wall) } as CSSProperties}>
-          <span className="place-room-name" aria-hidden="true">{room.name}</span>
+          {!room.outdoor && <span aria-hidden="true" className="place-room-walls" style={wallStyle(holes)} />}
+          <span className="place-room-name" aria-hidden="true" style={roomNameStyle(room.name, box.width, holes)} title={room.name}>{room.name}</span>
         </div>;
       })}
       {layout.connections.map(link => <PlaceConnection key={link.id} connection={link} />)}

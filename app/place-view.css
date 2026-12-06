@@ -15,30 +15,33 @@
 .place-map-viewport:active{cursor:grabbing}
 .place-map-surface{position:absolute;top:0;left:0;transform-origin:0 0;padding:72px 16px 28px}
 .place-map{position:relative;flex:none}
-.place-room{position:absolute;box-sizing:border-box;border:4px solid #3b4a61;border-top-width:0;overflow:hidden;
+.place-room{position:absolute;box-sizing:border-box;overflow:hidden;
   background-color:#3a2f27;
   background-image:linear-gradient(#0000 47px,#0003 47px),linear-gradient(90deg,#0000 47px,#0003 47px);
   background-size:48px 48px}
 .place-room[data-floor="1"]{background-color:#2d3a36}
 .place-room[data-floor="2"]{background-color:#33324a}
 /* 矮牆畫在房間最上面一列的上半，高度約到人物的腰；房間因此可以上下緊貼。 */
-.place-room::before{content:"";position:absolute;left:0;right:0;top:0;height:28px;background:linear-gradient(#93a0b3 0 6px,#6c7a8f 6px 24px,#4b586c 24px);border:0}
+.place-room-walls{position:absolute;inset:0;pointer-events:none;border:solid #3b4a61;border-width:0 5px 4px;
+  box-shadow:inset 2px 0 #a9adb2,inset -2px 0 #252b35,inset 0 -2px #252b35}
+.place-room-walls::before{content:"";position:absolute;left:0;right:0;top:0;height:28px;background:linear-gradient(#93a0b3 0 6px,#6c7a8f 6px 24px,#4b586c 24px)}
 /* 有登記素材的房間（#451）：地板與牆用素材清單的圖，網址與尺寸由 components/place-map.tsx 以 CSS 變數帶入。
    圖照原尺寸鋪（一個遊戲像素等於一個 CSS 像素），不縮成一格一張；圖樣起點對在整張俯視圖的原點。
-   矮牆取牆圖最下面一段（含踢腳板），頂端再疊牆圖最上面的收邊；左右與下緣的牆線仍是 4px 的框線。 */
+   矮牆取牆圖最下面一段（含踢腳板），兩側用亮暗收邊區分共用牆與木地板。 */
 .place-room[data-floor-art]{background-origin:border-box;background-image:var(--floor-image);background-size:var(--floor-size);background-position:var(--art-x) var(--art-y);background-repeat:repeat;image-rendering:pixelated}
-.place-room[data-wall-art]{border-color:var(--wall-edge)}
-.place-room[data-wall-art]::before{height:var(--wall-height);background:var(--wall-image) calc(var(--art-x) - 4px) 100%/var(--wall-size) repeat-x;image-rendering:pixelated}
-.place-room[data-wall-art]::after{content:"";position:absolute;left:0;right:0;top:0;height:var(--wall-trim);background:var(--wall-image) calc(var(--art-x) - 4px) 0/var(--wall-size) repeat-x;image-rendering:pixelated}
-.place-room[data-outdoor]{border:0}
-.place-room[data-outdoor]::before,.place-room[data-outdoor]::after{content:none}
-.place-room-name{position:absolute;left:6px;top:4px;padding:0 6px;background:#101823cc;color:#d5deea;font-size:.75rem;line-height:1.5;border-radius:2px;white-space:nowrap}
+.place-room[data-wall-art] .place-room-walls{border-color:var(--wall-edge);border-right-color:#604e40;
+  box-shadow:inset 2px 0 #e3caac,inset -2px 0 #4d4138,inset 0 -2px #685446}
+.place-room[data-wall-art] .place-room-walls::before{height:var(--wall-height);background:var(--wall-image) calc(var(--art-x) - 5px) 100%/var(--wall-size) repeat-x;image-rendering:pixelated}
+.place-room[data-wall-art] .place-room-walls::after{content:"";position:absolute;left:0;right:0;top:0;height:var(--wall-trim);background:var(--wall-image) calc(var(--art-x) - 5px) 0/var(--wall-size) repeat-x;image-rendering:pixelated}
+.place-room-name{position:absolute;left:6px;top:4px;padding:0 6px;box-sizing:border-box;max-width:calc(100% - 12px);
+  overflow:hidden;text-overflow:ellipsis;background:#101823cc;color:#d5deea;font-size:.75rem;line-height:1.5;border-radius:2px;white-space:nowrap}
 
 /* 門的門框沿著共用牆；敞開時看得見門檻，關閉時有門板，堵住時有交叉封條。 */
-.place-door{position:absolute;box-sizing:border-box;width:42px;height:24px;z-index:1;transform:translate(-50%,-4px);
-  background:#26312d;border:solid #cfb18a;border-width:3px 5px;box-shadow:0 0 0 2px #292821,inset 0 -4px #667956}
-.place-door[data-axis="vertical"]{transform:translate(-50%,-50%) rotate(90deg);height:18px}
-.place-door[data-state="open"]::after{content:"";position:absolute;left:0;top:0;height:80%;width:4px;background:#b78e61}
+.place-door{position:absolute;box-sizing:border-box;width:48px;height:36px;z-index:1;transform:translate(-50%,-4px);
+  border-inline:4px solid #79614b}
+.place-door[data-axis="vertical"]{width:14px;height:48px;transform:translate(-50%,-50%);border:0;border-block:4px solid #79614b}
+.place-door[data-state="open"]{box-shadow:inset 2px 0 #c8af8b,inset -2px 0 #c8af8b}
+.place-door[data-state="open"][data-axis="vertical"]{box-shadow:inset 0 2px #c8af8b,inset 0 -2px #c8af8b}
 .place-door[data-state="closed"]{background:repeating-linear-gradient(90deg,#8c6245 0 8px,#57412f 8px 10px);box-shadow:0 0 0 2px #292821}
 .place-door[data-state="closed"]::after{content:"";position:absolute;right:3px;top:45%;width:4px;height:4px;background:#fff0bb}
 .place-door[data-state="blocked"]{background:linear-gradient(30deg,transparent 43%,#db9576 43% 56%,transparent 56%),
@@ -54,7 +57,7 @@
   background:#3d382e;border:2px solid currentColor;border-radius:50%;font:bold 13px/1 sans-serif}
 
 .place-character{position:absolute;padding:0;border:0;background:none;color:#e6edf6;cursor:pointer}
-.place-character .pixel-sprite{position:absolute;left:0;bottom:6px;width:48px;height:96px;filter:drop-shadow(2px 2px 0 #10202d)}
+.place-character .pixel-sprite{position:absolute;inset-inline:0;margin-inline:auto;bottom:7px;width:40px;height:80px;filter:drop-shadow(2px 2px 0 #10202d)}
 .place-walk-frames{position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none}
 .place-walk-frames img{position:absolute;left:0;top:0;max-width:none;max-height:none;image-rendering:pixelated}
 .place-character .pixel-sprite-fallback.is-initial{width:28px;height:52px;border:3px solid #25394e;border-radius:10px 10px 4px 4px;font-size:1rem}
