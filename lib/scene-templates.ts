@@ -72,6 +72,22 @@ export const sharedSceneTemplates: readonly SceneTemplate[] = [{
   shared: true,
   name: '住宅',
   note: '',
+  presentation: {
+    rooms: {
+      'living-room': { floor: 'floor-wood', wall: 'wall-plaster' },
+      bedroom: { floor: 'floor-wood', wall: 'wall-plaster' },
+    },
+    objects: {
+      sofa: { art: 'sofa', cell: { x: 2, y: 1 } },
+      table: { art: 'coffee-table', cell: { x: 2, y: 3 } },
+      tv: { art: 'tv', cell: { x: 4, y: 3 } },
+      bookcase: { art: 'bookshelf', cell: { x: 0, y: 2 } },
+      lamp: { art: 'lamp', cell: { x: 4, y: 1 } },
+      bed: { art: 'bed-single', cell: { x: 4, y: 1 } },
+      nightstand: { art: 'nightstand', cell: { x: 5, y: 1 } },
+      wardrobe: { art: 'wardrobe', cell: { x: 0, y: 2 } },
+    },
+  },
   access: { building: 'residents', rooms: {} },
   rooms: [{ id: 'living-room', name: '客廳' }, { id: 'bedroom', name: '臥室' }],
   connections: [{ id: 'bedroom-door', name: '臥室門', rooms: ['living-room', 'bedroom'] }],

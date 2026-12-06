@@ -1,7 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-// #451：第一批素材試拼。以內建範本「公寓套房」經真正的開局建立世界，再驗證場所配置的純投影與俯視圖：
-// 地板、牆與九件家具用素材清單的圖；檯燈依電源狀態換圖；沒有對應素材的物件仍是通用替代圖；
-// 人物不站在擋路家具佔用的格子上（含多格的床與書桌）。
+// 從內建範本建立世界，驗證俯視圖的地板、牆、家具、狀態切換與佔格。
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const path = require('node:path');
@@ -11,19 +9,20 @@ const { mount } = require('./fixtures/place-view-mount.cjs');
 const load = name => require(path.join(process.env.QUIET_HOURS_TEST_BUILD, name + '.cjs'));
 const manifest = require('../public/scene-assets/manifest.json');
 
-// 範本物件代號 → 這批素材的檔名。佔格與擋路是 #450 登記的寬×深，以及本票登記的擋路。
-const furniture = {
-  'single-bed': { file: 'bed_single.png', w: 1, h: 2, blocking: true },
-  desk: { file: 'desk.png', w: 2, h: 1, blocking: true },
-  chair: { file: 'chair.png', w: 1, h: 1, blocking: false },
-  wardrobe: { file: 'wardrobe.png', w: 1, h: 1, blocking: true },
-  'mini-fridge': { file: 'fridge_small.png', w: 1, h: 1, blocking: true },
-  'desk-lamp': { file: 'lamp_off.png', w: 1, h: 1, blocking: true },
-  toilet: { file: 'toilet.png', w: 1, h: 1, blocking: true },
-  washbasin: { file: 'sink.png', w: 1, h: 1, blocking: true },
-  shower: { file: 'shower.png', w: 1, h: 1, blocking: true },
-};
 const batch = '/scene-assets/batch-1/';
+const homeBatch = '/scene-assets/batch-2/';
+// 套房使用第一批地板、牆和家具，以及第二批的四張縮小重製家具。
+const furniture = {
+  'single-bed': { src: batch + 'bed_single.png', w: 1, h: 2, blocking: true },
+  desk: { src: batch + 'desk.png', w: 2, h: 1, blocking: true },
+  chair: { src: homeBatch + 'chair.png', w: 1, h: 1, blocking: false },
+  wardrobe: { src: batch + 'wardrobe.png', w: 1, h: 1, blocking: true },
+  'mini-fridge': { src: homeBatch + 'fridge_small.png', w: 1, h: 1, blocking: true },
+  'desk-lamp': { src: batch + 'lamp_off.png', w: 1, h: 1, blocking: true },
+  toilet: { src: homeBatch + 'toilet.png', w: 1, h: 1, blocking: true },
+  washbasin: { src: homeBatch + 'sink.png', w: 1, h: 1, blocking: true },
+  shower: { src: batch + 'shower.png', w: 1, h: 1, blocking: true },
+};
 
 let opened;
 // 經場景庫的內建範本、開局草稿與存檔 route 建立世界再讀回，物件與房間的代號都是正式流程產生的。
@@ -57,19 +56,21 @@ const pixels = value => Number(String(value).replace('px', ''));
 const drawnItem = id => [...document.querySelectorAll('[data-place-map] [data-object-id]')].find(node => node.getAttribute('data-object-id') === id);
 const drawnRoom = id => [...document.querySelectorAll('[data-place-map] [data-room-id]')].find(node => node.getAttribute('data-room-id') === id);
 
-test('the asset list registers every file of the first batch with its size, footprint and blocking flag', () => {
-  const images = [...Object.values(manifest.objects), ...Object.values(manifest.floors), ...Object.values(manifest.walls),
-    ...Object.values(manifest.objects).flatMap(entry => entry.states ?? [])];
+test('the catalogue registers both furniture batches with real PNG dimensions, footprints and blocking flags', () => {
+  const images = [...Object.values(manifest.objects), ...Object.values(manifest.floors), ...Object.values(manifest.walls)];
   const files = new Set();
   for (const image of images) {
-    assert.ok(image.src.startsWith(batch), image.src);
-    files.add(image.src.slice(batch.length));
-    // PNG 檔頭的 IHDR：寬與高各四個位元組。清單登記的尺寸要與檔案相符。
-    const header = readFileSync(path.join(__dirname, '..', 'public', image.src));
-    if (image.width) assert.deepEqual([header.readUInt32BE(16), header.readUInt32BE(20)], [image.width, image.height], image.src);
+    for (const { src } of [image, ...(image.states ?? [])]) {
+      files.add(src);
+      const header = readFileSync(path.join(__dirname, '..', 'public', src));
+      assert.deepEqual([header.readUInt32BE(16), header.readUInt32BE(20)], [image.width, image.height], src);
+    }
   }
-  assert.deepEqual([...files].sort(), ['bed_single.png', 'chair.png', 'desk.png', 'floor_tile.png', 'floor_wood.png', 'fridge_small.png', 'lamp_off.png', 'lamp_on.png',
-    'shower.png', 'sink.png', 'toilet.png', 'wall_plaster.png', 'wardrobe.png']);
+  const replaced = new Set(['chair.png', 'fridge_small.png', 'sink.png', 'toilet.png']);
+  for (const dir of [batch, homeBatch]) {
+    const expected = readdirSync(path.join(__dirname, '..', 'public', dir)).filter(file => file.endsWith('.png') && (dir !== batch || !replaced.has(file)));
+    assert.deepEqual([...files].filter(src => src.startsWith(dir)).sort(), expected.map(file => dir + file).sort());
+  }
   for (const [code, entry] of Object.entries(manifest.objects)) {
     assert.ok(Number.isInteger(entry.footprint.w) && Number.isInteger(entry.footprint.d) && entry.footprint.w > 0 && entry.footprint.d > 0, code);
     assert.equal(typeof entry.blocking, 'boolean', code);
@@ -109,7 +110,7 @@ test('the projection gives an apartment its floors, wall and nine pieces of furn
     const cell = layout.objects.find(entry => entry.id === objectId(code));
     assert.ok(cell, code + ' is on the map');
     assert.ok(cell.art && Object.hasOwn(manifest.objects, cell.art), code + ' has registered artwork');
-    assert.equal(manifest.objects[cell.art].src, batch + expected.file, code);
+    assert.equal(manifest.objects[cell.art].src, expected.src, code);
     assert.deepEqual([cell.w, cell.h, cell.blocking], [expected.w, expected.h, expected.blocking], code);
     assert.equal(cell.roomId, world.objects.find(object => object.id === cell.id).region);
   }
@@ -118,7 +119,7 @@ test('the projection gives an apartment its floors, wall and nine pieces of furn
   assert.deepEqual(placeLayout(JSON.parse(before), place), layout);
 });
 
-test('an apartment is drawn with the first batch: wood floor, tile floor, plaster wall and nine pieces of furniture', async () => {
+test('an apartment is drawn with wood, tile, plaster, and the current artwork for its nine pieces of furniture', async () => {
   const { placeLayout, cellBox, tileSize } = load('place-layout');
   const ui = await mount();
   try {
@@ -144,7 +145,7 @@ test('an apartment is drawn with the first batch: wood floor, tile floor, plaste
       const node = drawnItem(objectId(code)), cell = layout.objects.find(entry => entry.id === objectId(code)), box = cellBox(cell);
       const image = node.querySelector('img');
       assert.ok(image, code + ' is drawn with artwork');
-      assert.equal(image.getAttribute('src'), batch + expected.file, code);
+      assert.equal(image.getAttribute('src'), expected.src, code);
       assert.equal(node.querySelector('[data-item-art="placeholder"]'), null, code);
       // 照原尺寸畫（不用程式縮小）；按鈕的範圍是佔格，圖水平置中、圖中物件的底邊對到佔格的底邊。
       assert.deepEqual([image.getAttribute('width'), image.getAttribute('height')], ['128', '128'], code);
@@ -183,6 +184,72 @@ test('the lamp is drawn switched off or on according to its power state', async 
   // 狀態值是世界裡的自由文字：只有範本寫的「關閉」是關著的圖，其他值都算開著；沒有電源狀態時用清單的預設圖。
   assert.equal(objectArt('lamp').src({ 電源: '開著' }), batch + 'lamp_on.png');
   assert.equal(objectArt('lamp').src({}), batch + 'lamp_off.png');
+});
+
+test('a saved family home draws its furniture in all five rooms and updates the television and stove from world state', async () => {
+  load('store').install(load('world').seedWorld());
+  const scene = load('scene-templates').sharedSceneTemplates.find(template => template.id === 'family-home');
+  const start = await require('./create-world-via-opening.cjs')({ load, name: '家庭住宅家具', scene, roomId: 'living-room' });
+  const response = await load('route').GET(new Request('https://test.invalid/api/world?save=' + start.input.id));
+  const { world } = await response.json();
+  const place = world.configuration.locations[0].id;
+  const layout = load('place-layout').placeLayout(world, place);
+  noOverlap(layout);
+  const ui = await mount();
+  const objectId = code => place + ':object:' + code;
+  const image = code => drawnItem(objectId(code)).querySelector('img')?.getAttribute('src');
+  try {
+    await ui.render(world);
+    const rooms = {
+      'living-room': { sofa: 'sofa', 'coffee-table': 'coffee_table', tv: 'tv_off', 'dining-table': 'dining_table', bookcase: 'bookshelf' },
+      kitchen: { 'gas-stove': 'stove_off', sink: 'kitchen_sink', fridge: 'fridge_tall', 'kitchen-counter': 'kitchen_counter' },
+      'main-bedroom': { 'double-bed': 'bed_double', 'main-wardrobe': 'wardrobe', 'dressing-table': 'dressing_table' },
+      'second-bedroom': { 'single-bed': 'bed_single', desk: 'desk', 'second-wardrobe': 'wardrobe' },
+      bathroom: { toilet: 'toilet', washbasin: 'sink', bathtub: 'bathtub' },
+    };
+    const originalArt = new Set(['wardrobe', 'desk', 'bed_single']);
+    for (const [room, furnishings] of Object.entries(rooms)) {
+      const roomNode = drawnRoom(place + ':room:' + room);
+      assert.equal(roomNode.getAttribute('data-floor-art'), ['kitchen', 'bathroom'].includes(room) ? 'floor-tile' : 'floor-wood');
+      assert.equal(roomNode.getAttribute('data-wall-art'), 'wall-plaster');
+      for (const [code, file] of Object.entries(furnishings)) {
+        assert.equal(layout.objects.find(entry => entry.id === objectId(code))?.roomId, place + ':room:' + room, code);
+        assert.equal(image(code), (originalArt.has(file) ? batch : homeBatch) + file + '.png', code);
+      }
+    }
+    for (const [code, state, file] of [['tv', '電源', 'tv'], ['gas-stove', '爐火', 'stove']]) {
+      const object = world.objects.find(entry => entry.id === objectId(code));
+      for (const [value, variant] of [['開啟', 'on'], ['關閉', 'off']]) {
+        object.state[state] = value;
+        object.revision++;
+        await ui.render(world);
+        assert.equal(image(code), homeBatch + file + '_' + variant + '.png', code + ' ' + value);
+      }
+    }
+  } finally { await ui.close(); }
+});
+
+test('shared homes, the restaurant kitchen and the office use the artwork matched to each furnishing', () => {
+  const { sharedSceneTemplates } = load('scene-templates');
+  const { objectArt, placePresentation } = load('scene-assets');
+  const { presentationIssue } = load('scene-presentation');
+  for (const scene of sharedSceneTemplates) assert.equal(presentationIssue(scene), undefined, scene.name);
+  const scenes = {
+    'default-residence': { sofa: 'sofa', table: 'coffee_table', tv: 'tv_off', bookcase: 'bookshelf', nightstand: 'nightstand' },
+    'example-kris-home': { 'low-table': 'coffee_table', bookcase: 'bookshelf' },
+    'example-vera-home': { 'fabric-rack': 'fabric_rack', mirror: 'standing_mirror' },
+    restaurant: { 'window-table': 'dining_table', 'wall-table': 'dining_table', stove: 'stove_off', sink: 'kitchen_sink', fridge: 'fridge_tall', 'prep-counter': 'kitchen_counter' },
+    office: { 'mini-fridge': 'fridge_small', sink: 'kitchen_sink' },
+  };
+  for (const [id, furnishings] of Object.entries(scenes)) {
+    const scene = sharedSceneTemplates.find(template => template.id === id);
+    const view = placePresentation({ configuration: { sceneSources: { site: { id, shared: true } } }, objects: [] }, 'site');
+    for (const [code, file] of Object.entries(furnishings)) {
+      const object = scene.objects.find(entry => entry.id === code);
+      const art = objectArt(view.object('site:object:' + code)?.art);
+      assert.equal(art?.src(object.state), homeBatch + file + '.png', id + '/' + code);
+    }
+  }
 });
 
 test('objects without registered artwork keep the generic placeholder and do not disturb the furniture', async () => {

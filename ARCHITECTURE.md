@@ -23,7 +23,7 @@ React 介面由 vinext（Vite 上的 Next App Router 相容層）提供，執行
 | `tooling/` | 部署守門腳本、瀏覽器驗證 runner、診斷與實驗腳本 |
 | `docs/` | ADR、設計契約、驗證紀錄，見 [docs/README.md](docs/README.md) |
 | `public/characters/`、`public/pixel/` | 角色素材（現行）與舊版像素圖 |
-| `public/scene-assets/` | 場景素材：`manifest.json` 是素材清單（家具、地板、牆），圖檔在 `batch-1/`（#450、#451） |
+| `public/scene-assets/` | `manifest.json` 登記家具、地板與牆。`batch-1/` 收錄首批素材，`batch-2/` 收錄第二批住家家具。內建場景依物件 ID 指定素材代號與擺放位置。 |
 | `.agents/skills/` | Matt Pocock 工程技能副本，見 `docs/agents/matt-pocock.md` |
 
 Worker bindings：D1 `DB`、靜態資源 `ASSETS`。`wrangler.jsonc` 頂層是本機，另有 `env.test`、`env.production`。秘密的鍵名見 `config/local-auth.example` 與 `cloudflare-env.d.ts`。回想功能需要的 `RECALL_USAGE_DB`、`MEMORY_VECTOR_INDEX` 只綁在 `env.test`（共用用量 D1 `quiet-hours-npc-recall-usage`、索引 `quiet-hours-npc-test-memory`）；本機與正式站沒有綁定。有 binding 仍要另設 `RECALL_ENABLED=true` 與 `OWNER_EMBEDDING_KEY` secret 才會啟用。

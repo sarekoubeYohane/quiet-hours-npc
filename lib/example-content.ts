@@ -55,6 +55,16 @@ export const exampleCardAssetKeys: Readonly<Record<string, string>> = Object.fro
 
 export const exampleSceneTemplates: readonly SceneTemplate[] = [
  { id: 'example-kris-home', version: 2, shared: true, name: 'Kris 的住處', note: '一盞沒關的燈，一壺剛泡好的茶。',
+  presentation: {
+   rooms: { main: { floor: 'floor-wood', wall: 'wall-plaster' } },
+   objects: {
+    bookcase: { art: 'bookshelf', cell: { x: 0, y: 2 } },
+    'low-table': { art: 'coffee-table', cell: { x: 2, y: 3 } },
+    'floor-lamp': { art: 'lamp', cell: { x: 2, y: 1 } },
+    wardrobe: { art: 'wardrobe', cell: { x: 4, y: 1 } },
+    bed: { art: 'bed-single', cell: { x: 5, y: 1 } },
+   },
+  },
   access: { building: 'residents', rooms: {} },
   rooms: [{ id: 'main', name: '室內' }], connections: [],
   objects: [
@@ -65,6 +75,17 @@ export const exampleSceneTemplates: readonly SceneTemplate[] = [
    { id: 'wardrobe', name: '衣櫃', roomId: 'main', state: {} },
   ] },
  { id: 'example-vera-home', version: 2, shared: true, name: 'Vera 的房間', note: '布料、髮飾，與安靜的手機。',
+  presentation: {
+   rooms: { main: { floor: 'floor-wood', wall: 'wall-plaster' } },
+   objects: {
+    mirror: { art: 'standing-mirror', cell: { x: 0, y: 2 } },
+    'fabric-rack': { art: 'fabric-rack', cell: { x: 2, y: 1 } },
+    wardrobe: { art: 'wardrobe', cell: { x: 4, y: 1 } },
+    bed: { art: 'bed-single', cell: { x: 5, y: 1 } },
+    worktable: { art: 'desk', cell: { x: 2, y: 3 } },
+    'desk-lamp': { art: 'lamp', cell: { x: 4, y: 3 } },
+   },
+  },
   access: { building: 'residents', rooms: {} },
   rooms: [{ id: 'main', name: '室內' }], connections: [],
   objects: [
