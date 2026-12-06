@@ -27,8 +27,8 @@ async function mount() {
   const selected = [];
   return {
     React, selected,
-    render: world => React.act(async () => root.render(React.createElement(PixelWorld, {
-      world, selected: selected.at(-1) || '', onSelect: id => selected.push(id), onPlayingChange() {},
+    render: (world, accountScope) => React.act(async () => root.render(React.createElement(PixelWorld, {
+      world, accountScope, selected: selected.at(-1) || '', onSelect: id => selected.push(id), onPlayingChange() {},
     }))),
     close: async () => { await React.act(async () => root.unmount()); await window.happyDOM.close(); },
   };
