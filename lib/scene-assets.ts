@@ -11,7 +11,7 @@ import { cityRegionId } from './world-configuration';
 type Image = { src: string; width: number; height: number; scale: number };
 /** state 的值等於 value 時用這張圖；沒寫 value 表示這個狀態只要存在就符合。由上而下取第一條符合的。 */
 type StateImage = { state: string; value?: string; src: string };
-type ObjectEntry = Image & { footprint: { w: number; d: number }; blocking: boolean; baselineY: number; states?: StateImage[] };
+type ObjectEntry = Image & { footprint: { w: number; d: number }; blocking: boolean; anchorX?: number; baselineY: number; states?: StateImage[] };
 type WallEntry = Image & { shownHeight: number; trimHeight: number; edgeColor: string };
 
 /** 畫面上的大小：一個遊戲像素等於一個 CSS 像素，所以是檔案尺寸除以放大倍數。 */
@@ -22,6 +22,8 @@ export type ObjectArt = {
   code: string; width: number; height: number;
   /** 佔格（寬×深，單位是格）與是否擋路。 */
   footprint: { w: number; h: number }; blocking: boolean;
+  /** 圖上對齊佔格水平中線的原生像素座標，預設取圖片中心。 */
+  anchorX: number;
   /** 圖中不透明區域的底邊（遊戲像素，由上往下算）；畫面把這條線對到佔格的底邊。 */
   baselineY: number;
   /** 依物件狀態挑圖。 */
@@ -30,8 +32,10 @@ export type ObjectArt = {
 export function objectArt(code: string | undefined): ObjectArt | undefined {
   const item = entry<ObjectEntry>(manifest.objects, code);
   if (!item || !code) return undefined;
+  const size = shown(item);
   return {
-    code, ...shown(item), footprint: { w: item.footprint.w, h: item.footprint.d }, blocking: item.blocking, baselineY: item.baselineY,
+    code, ...size, footprint: { w: item.footprint.w, h: item.footprint.d }, blocking: item.blocking,
+    anchorX: item.anchorX ?? size.width / 2, baselineY: item.baselineY,
     src: state => item.states?.find(rule => Object.hasOwn(state, rule.state) && (rule.value === undefined || state[rule.state] === rule.value))?.src ?? item.src,
   };
 }

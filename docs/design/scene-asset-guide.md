@@ -21,6 +21,8 @@
 
 住宅與家庭住宅的沙發朝向電視。這兩個範本使用 `variants/sofa_back.png`，與正面沙發共用 2×1 佔格及底邊基準線。
 
+圖片通常置於佔格中央。`anchorX` 可指定圖片上對齊佔格中線的原生像素欄位。家庭住宅靠西牆的書櫃用它避開牆邊收線，茶几則在兩格之間置中，與沙發對齊。
+
 [場景素材清單](../../public/scene-assets/manifest.json) 的 `objects`、`floors`、`walls` 以代號索引。`byKind` 可將執行中形成的物件種類對應到家具圖代號。目前的家具圖都不適用於茶、餐點與茶杯，正式對照因此保留空表。三類都登記 `src`（從網站根目錄起算）、`width`、`height`（輸出尺寸）、`scale`、`format` 和 `transparent`。家具另登記 `footprint.w/d`（格）、`blocking`、`baselineY`（由上向下量至不透明區域底邊的原生像素）。`states` 由上往下依 `state` 和選填的 `value` 比對並取 `src`，未命中用預設圖。電視與燈依「電源」切圖，瓦斯爐依「爐火」切圖。牆另登記 `shownHeight`、`trimHeight`、`edgeColor`。人物登記方式見[人物素材規格](character-visual-assets.md)。
 
 ## 第一批逐張 prompt

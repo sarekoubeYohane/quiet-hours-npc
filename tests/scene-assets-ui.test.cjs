@@ -230,6 +230,20 @@ test('a saved family home draws its furniture in all five rooms and updates the 
     for (const [property, value] of Object.entries(load('place-layout').cellBox(livingRoom.rug))) {
       assert.equal(pixels(rug.style[property]), value, 'rug ' + property);
     }
+    const centerX = code => {
+      const { left, width } = drawnItem(objectId(code)).style;
+      return pixels(left) + pixels(width) / 2;
+    };
+    assert.equal(centerX('coffee-table'), centerX('sofa'), 'the coffee table is centered on both sofa seats');
+    assert.equal(centerX('coffee-table'), centerX('tv'), 'the coffee table is centered on the television');
+    const shelf = drawnItem(objectId('bookcase'));
+    const shelfImage = shelf.querySelector('img');
+    // 原圖在 128px 遊戲尺寸的不透明範圍是 [40, 88)。
+    const artworkLeft = centerX('bookcase') + pixels(shelfImage.style.marginLeft) + 40 * shelfImage.width / 128;
+    const westWall = pixels(drawnRoom(livingRoom.id).style.left);
+    const innerEdge = westWall + 5 + 2; // 西牆本身 5px，其內側另有 2px 收邊。
+    assert.equal(pixels(shelf.style.left), westWall, 'the bookcase footprint starts against the west wall');
+    assert.ok(artworkLeft >= innerEdge && artworkLeft <= innerEdge + 4, 'the bookcase stays within four pixels of the inner wall trim');
     for (const [code, state, file] of [['tv', '電源', 'tv'], ['gas-stove', '爐火', 'stove']]) {
       const object = world.objects.find(entry => entry.id === objectId(code));
       for (const [value, variant] of [['開啟', 'on'], ['關閉', 'off']]) {
@@ -272,6 +286,15 @@ test('the saved home has a continuous kitchen worktop, dining near the kitchen a
     assert.ok(occupied([item(code)]).every(cell => rugCells.has(cell)), code + ' is on the seating rug');
   }
   assert.ok(occupied([item('dining-table')]).every(cell => !rugCells.has(cell)), 'dining stays outside the seating group');
+  const shelf = item('bookcase'), tv = item('tv');
+  assert.ok(shelf.x + shelf.w < tv.x || tv.x + tv.w < shelf.x || shelf.y + shelf.h < tv.y || tv.y + tv.h < shelf.y,
+    'a full cell separates the bookcase and television cabinet');
+  for (const door of layout.connections.filter(connection => connection.regions.includes(living.id))) {
+    assert.ok(footprint(shelf).every(cell => {
+      const dx = Math.abs(cell.x + 0.5 - door.at.x), dy = Math.abs(cell.y + 0.5 - door.at.y);
+      return door.axis === 'vertical' ? dx >= 2 || dy >= 1 : dy >= 2 || dx >= 1;
+    }), 'the bookcase leaves two cells of approach at ' + door.name);
+  }
   for (const [bed, bedroom] of [['double-bed', 'main-bedroom'], ['single-bed', 'second-bedroom']]) {
     assert.ok(item(bed).y <= room(bedroom).y + 1, bed + ' headboard is at the back of the room');
   }
@@ -461,7 +484,7 @@ test('furniture that was moved, picked up or crowded out still never overlaps, a
   assert.deepEqual(placeLayout(JSON.parse(JSON.stringify(full)), place), grown);
 });
 
-test('reopening an existing place reads the latest private template art, and a separated portion inherits only the picture', async () => {
+test('reopening an existing place reads the latest private template art, and a separated portion inherits only the picture', async t => {
   const { world, place, lamp, roomId } = await apartmentWorld();
   const { placeLayout } = load('place-layout');
   const source = world.configuration.sceneSources[place];
@@ -479,6 +502,16 @@ test('reopening an existing place reads the latest private template art, and a s
   assert.deepEqual([parent.x - room.x, parent.y - room.y, parent.art, parent.flipped], [3, 2, 'chair', true]);
   assert.equal(portion.art, 'chair');
   assert.notDeepEqual([portion.x, portion.y], [parent.x, parent.y]);
+  saved.presentation.objects['desk-lamp'].art = 'bookshelf-wall-left';
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ accountScope: 'account-operations:test', templates: [saved] }));
+  const ui = await mount();
+  try {
+    await ui.render(world, 'test');
+    const flipped = drawnItem(lamp.id).querySelector('img');
+    const { anchorX, width } = load('scene-assets').objectArt('bookshelf-wall-left');
+    assert.equal(flipped.style.transform, 'scaleX(-1)');
+    assert.equal(pixels(flipped.style.marginLeft) + width - anchorX, 0, 'flipping keeps the mirrored anchor on the cell center');
+  } finally { await ui.close(); }
   delete saved.presentation.objects['desk-lamp'];
   assert.equal(placeLayout(world, place, [saved]).objects.find(object => object.id === lamp.id).art, undefined);
   assert.equal(JSON.stringify(world), before);

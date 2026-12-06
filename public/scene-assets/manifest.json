@@ -66,6 +66,11 @@
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
       "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 85
     },
+    "coffee-table-centered": {
+      "src": "/scene-assets/batch-2/coffee_table.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "baselineY": 85
+    },
     "tv": {
       "src": "/scene-assets/batch-2/tv_off.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
@@ -88,6 +93,11 @@
       "src": "/scene-assets/batch-2/bookshelf.png",
       "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
       "footprint": { "w": 1, "d": 1 }, "blocking": true, "baselineY": 113
+    },
+    "bookshelf-wall-left": {
+      "src": "/scene-assets/batch-2/bookshelf.png",
+      "width": 1024, "height": 1024, "scale": 8, "format": "png", "transparent": true,
+      "footprint": { "w": 2, "d": 1 }, "blocking": true, "anchorX": 80, "baselineY": 113
     },
     "nightstand": {
       "src": "/scene-assets/batch-2/nightstand.png",
